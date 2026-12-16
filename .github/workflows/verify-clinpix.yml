@@ -20,7 +20,7 @@ jobs:
           - runner: macos-15-intel
             platform: mac-x64
             digest: c092eeab2191082d4650d60746ddf8e7ea63ecf02f796fc8f876cd5226b38392
-          - runner: macos-15
+          - runner: macos-26
             platform: mac-arm64
             digest: 38519cdfa16fc07a2009ce6f73b2b20211f3c81180c23ab5a8672004a14c31fc
           - runner: windows-2025
