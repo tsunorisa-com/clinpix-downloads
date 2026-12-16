@@ -1,0 +1,70 @@
+name: CLINPIX 2.0.23 native launch
+on: workflow_dispatch
+permissions: {}
+jobs:
+  launch:
+    timeout-minutes: 12
+    permissions:
+      contents: write # GitHub draft release access
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: mac-arm64
+            digest: 2de55d90f66bbb694afb06f852976513c4a2b44e6ef4979c8a70b2ad71cf2b16
+          - runner: windows-2025
+            platform: win-x64
+            digest: 88d639ffa31bcaa5dbfeef1f67bbed3eae2def9c244af86d9692a9d02f14173c
+          - runner: windows-11-arm
+            platform: win-arm64
+            digest: f2619d05e4a370be06c385420b010afc3d6907041d33a78ae2a44ac680ee2578
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.platform }}
+    steps:
+      - name: Download and verify pinned release archive
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECT: ${{ matrix.digest }}
+        run: |
+          $base = 'https://api.github.com/repos/tsunorisa-com/clinpix-downloads/releases'
+          $headers = @{Authorization="Bearer $env:GH_TOKEN"; Accept='application/vnd.github+json'}
+          $r = Invoke-RestMethod -Uri $base -Headers $headers | ForEach-Object { $_ } | Where-Object tag_name -eq 'clinpix-updates'
+          $file = "CLINPIX-2.0.23-$env:TARGET.zip"
+          $asset = $r.assets | Where-Object name -eq $file
+          if (!$asset.id) { throw 'Update package missing' }
+          $headers.Accept = 'application/octet-stream'
+          Invoke-WebRequest -Uri "$base/assets/$($asset.id)" -Headers $headers -OutFile release.zip
+          if ((Get-FileHash release.zip).Hash -ne $env:EXPECT) { throw 'Invalid archive hash' }
+          Write-Host "Verified $file"
+      - name: Launch and check native UI
+        shell: pwsh
+        run: |
+          $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
+          if (!$env:TARGET.EndsWith($arch)) { throw "Wrong CPU $arch" }
+          if ($IsMacOS) {
+            /usr/bin/ditto -x -k release.zip unpacked
+            $bundle = (Get-ChildItem unpacked -Filter *.app)[0].FullName
+            /usr/bin/codesign --verify --deep --strict $bundle
+            if ($LASTEXITCODE) { throw 'Signature check failed' }
+            $exe = "$bundle/Contents/MacOS/CLINPIX"
+          } else {
+            Expand-Archive -LiteralPath release.zip -DestinationPath unpacked
+            $exe = (Get-ChildItem unpacked -Recurse -Filter CLINPIX.exe)[0].FullName
+          }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            Start-Sleep -Seconds 30
+            $app.Refresh()
+            if ($app.HasExited) { throw "Unexpected exit $($app.ExitCode)" }
+            if ($IsMacOS) {
+              $renderer = /bin/ps -axo ppid,command | Where-Object { $_.Trim().StartsWith("$($app.Id) ") -and $_.Contains('--type=renderer') }
+              if (!$renderer) { throw 'No live editor renderer' }
+            } else {
+              if (!$app.Responding -or !$app.MainWindowHandle) { throw 'Editor window unavailable' }
+              Write-Host $app.MainWindowTitle
+            }
+            Write-Host "PASS $env:TARGET native launch"
+          } finally { if (!$app.HasExited) { $app.Kill() } }
