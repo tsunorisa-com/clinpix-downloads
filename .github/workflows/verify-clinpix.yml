@@ -104,8 +104,11 @@ jobs:
            assert.equal(fs.readFileSync(path.join(residue,'keep'),'utf8'),'preserved')
            assert(fs.existsSync(path.join(retry,'CLINPIX.exe')))
            console.log('PASS signed install, collision reproduction and retry')
-           const child=prev.ipc.switchAfterQuit(true,current,next,parent,process.pid)
-           await once(child,'spawn');child.unref()
+           const host=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},3500)'],{stdio:'ignore'})
+           const child=prev.ipc.switchAfterQuit(true,current,next,parent,host.pid)
+           const [code]=await once(child,'exit')
+           console.log('Switch exit',code,fs.readdirSync(parent))
+           console.log('Installed',JSON.parse(fs.readFileSync(path.join(current,'resources','clinpix-build.json'))).version)
           }
           test().catch(e=>{console.error(e);process.exitCode=1})
           '@ | Set-Content native25.cjs -Encoding utf8NoBOM
@@ -114,12 +117,16 @@ jobs:
           powershell.exe -NoProfile -NonInteractive -Command '(Get-Command Expand-Archive).Module.Path'
           node native25.cjs
           if ($LASTEXITCODE) {throw 'Update client test failed'}
-          for ($i=0;$i -lt 60;$i++) {
+          for ($i=0;$i -lt 35;$i++) {
             Start-Sleep -Seconds 1
             $app=Get-Process -Name CLINPIX -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle } | Select-Object -First 1
             if ($app) {break}
           }
-          if (!$app) {throw 'Updated app failed to start'}
+          if (!$app) {
+            Write-Host "Expected path $exe"
+            Get-Process -Name CLINPIX -ErrorAction SilentlyContinue | Format-Table Id,Path,MainWindowHandle -AutoSize | Out-String -Width 300 | Write-Host
+            throw 'Updated app failed to start'
+          }
           $metadata=Get-Content (Join-Path $current 'resources/clinpix-build.json') -Raw | ConvertFrom-Json
           if ($metadata.version -ne '2.0.25') {throw 'Unexpected installed build'}
           Write-Host 'PASS 2.0.23 to 2.0.25 restart'
