@@ -62,7 +62,7 @@ jobs:
            ].join('\n');
            return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:true,windowsHide:true,stdio:'ignore',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
           })
-          await test('trace',function doMove(win,a,b,c,id){
+          await test('hidden',function doMove(win,a,b,c,id){
            const script=[
             "[IO.File]::WriteAllText((Join-Path $env:TEST_FROM '../trace'),'start')",
            "$ErrorActionPreference='Stop'",
@@ -78,9 +78,9 @@ jobs:
            'throw $_',
            '}'
            ].join('\n');
-           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:true,windowsHide:true,stdio:'inherit',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
+           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:false,windowsHide:true,stdio:'ignore',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
           })
-          await test('single',function doMove(win,a,b,c,id){
+          await test('detached',function doMove(win,a,b,c,id){
            const script=[
             "[IO.File]::WriteAllText((Join-Path $env:TEST_FROM '../trace'),'start')",
            "$ErrorActionPreference='Stop'",
@@ -96,7 +96,7 @@ jobs:
            'throw $_',
            '}'
            ].join('; ').replaceAll('{;','{').replaceAll('; }',' }');
-           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:true,windowsHide:true,stdio:'inherit',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
+           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:true,windowsHide:false,stdio:'inherit',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
           })
           await test('visible',function doMove(win,a,b,c,id){
            const script=[
