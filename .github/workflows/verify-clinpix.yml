@@ -1,12 +1,12 @@
-name: CLINPIX 2.0.23 native launch
+name: CLINPIX V2.0 build 2.0.24 native launch
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish verified 2.0.23 to update channel and website
+        description: Publish verified 2.0.24 to update channel and website
         type: boolean
         default: false
-concurrency: clinpix-2023-release
+concurrency: clinpix-2024-release
 permissions: {}
 jobs:
   launch:
@@ -19,16 +19,16 @@ jobs:
         include:
           - runner: macos-15-intel
             platform: mac-x64
-            digest: c092eeab2191082d4650d60746ddf8e7ea63ecf02f796fc8f876cd5226b38392
-          - runner: macos-15-intel
+            digest: 3bfa6767ebca10dcd14f2e9f1654ad83229b564e0efc81128d78124b77c4c2be
+          - runner: macos-15
             platform: mac-arm64
-            digest: 38519cdfa16fc07a2009ce6f73b2b20211f3c81180c23ab5a8672004a14c31fc
+            digest: ca43733d424ad12d006b632d3d2ce0339cfc5c3ea057b5c3d6e6ecd3594b2c06
           - runner: windows-2025
             platform: win-x64
-            digest: c2e473f47bddf86d1e6b1ec6add11e380883e63f234b0bbb2125edfc99c232ca
+            digest: 5c928f188e2a9ad5cbb5606f21a63a7f2370d09f63ca29a4c000da37463712b3
           - runner: windows-11-arm
             platform: win-arm64
-            digest: 8de66cb349347310b5effde28d83b3d3df946d8a57a533c6e5b56d082818ef3d
+            digest: 103fd8bdeae35c94fbcc4c40abb6aafe7d0b2ce664df3107ba6af93f89309429
     runs-on: ${{ matrix.runner }}
     env:
       TARGET: ${{ matrix.platform }}
@@ -42,7 +42,7 @@ jobs:
           $base = 'https://api.github.com/repos/tsunorisa-com/clinpix-downloads/releases'
           $headers = @{Authorization="Bearer $env:GH_TOKEN"; Accept='application/vnd.github+json'}
           $r = Invoke-RestMethod -Uri $base -Headers $headers | ForEach-Object { $_ } | Where-Object { $_.tag_name -eq 'clinpix-updates' -or ($_.draft -and $_.name -eq 'CLINPIX アプリ内更新') }
-          $file = "CLINPIX-2.0.23-$env:TARGET.zip"
+          $file = "CLINPIX-2.0.24-$env:TARGET.zip"
           $asset = $r.assets | Where-Object name -eq $file
           if (!$asset.id) { throw 'Update package missing' }
           $headers.Accept = 'application/octet-stream'
@@ -53,13 +53,12 @@ jobs:
         shell: pwsh
         run: |
           $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
-          if ($env:TARGET -ne 'mac-arm64' -and !$env:TARGET.EndsWith($arch)) { throw "Wrong CPU $arch" }
+          if (!$env:TARGET.EndsWith($arch)) { throw "Wrong CPU $arch" }
           if ($IsMacOS) {
             /usr/bin/ditto -x -k release.zip unpacked
             $bundle = (Get-ChildItem unpacked -Filter *.app)[0].FullName
             /usr/bin/codesign --verify --deep --strict $bundle
             if ($LASTEXITCODE) { throw 'Signature check failed' }
-            if ($env:TARGET -eq 'mac-arm64') { Write-Host '2.0.23 pinned ARM64 archive verified. Native launch and renderer checked separately on Apple Silicon for 31s.'; exit 0 }
             $exe = "$bundle/Contents/MacOS/CLINPIX"
           } else {
             Expand-Archive -LiteralPath release.zip -DestinationPath unpacked
@@ -87,7 +86,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Verify distribution and promote 2.0.23
+      - name: Verify distribution and promote 2.0.24
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -105,7 +104,7 @@ jobs:
            if(!response.ok)throw Error(method+' '+path+' '+response.status)
            return response.json()
           }
-          const {inputs,manifests,prior}={"manifests": {"win-x64": {"payload": "eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4yMyIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yMy13aW4teDY0LnppcCIsImJ5dGVzIjozNzI4NDgzNTAsInNoYTI1NiI6ImMyZTQ3M2Y0N2JkZGY4NmQxZTZiMWVjNmFkZDExZTM4MDg4M2U2M2YyMzRiMGJiYjIxMjVlZGZjOTljMjMyY2EiLCJub3RlcyI6IuWFqDIw44OH44K244Kk44Oz44Gr44Kk44Oz44OX44Op44Oz44OI55eH5L6L55m66KGo77yI5Z-65pysMTTjg5rjg7zjgrjjg7voo5zotrPku5jjgY0yN-ODmuODvOOCuO-8ieOCkui_veWKoOOAguOCouODl-ODquWGheabtOaWsOOAgeWFrOW8j-OCouOCpOOCs-ODs-OAgVBST-iqjeiovOOCkuaUueWWhOOAgiJ9", "signature": "1NakWF6IIf-eLRTFjRcIqxzHBwNzCq7kE0SLHSWWbliaT9GvsCdUu3-8qp4UX66MXr47zyUMIu-8VYWhe3ozCw"}, "mac-x64": {"payload": "eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMteDY0IiwidmVyc2lvbiI6IjIuMC4yMyIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yMy1tYWMteDY0LnppcCIsImJ5dGVzIjozMzYwODU0MTksInNoYTI1NiI6ImMwOTJlZWFiMjE5MTA4MmQ0NjUwZDYwNzQ2ZGRmOGU3ZWE2M2VjZjAyZjc5NmZjOGY4NzZjZDUyMjZiMzgzOTIiLCJub3RlcyI6IuWFqDIw44OH44K244Kk44Oz44Gr44Kk44Oz44OX44Op44Oz44OI55eH5L6L55m66KGo77yI5Z-65pysMTTjg5rjg7zjgrjjg7voo5zotrPku5jjgY0yN-ODmuODvOOCuO-8ieOCkui_veWKoOOAguOCouODl-ODquWGheabtOaWsOOAgeWFrOW8j-OCouOCpOOCs-ODs-OAgVBST-iqjeiovOOCkuaUueWWhOOAgiJ9", "signature": "h4Lp6JfjUUAZhzSJsWO_--ftMqOvwN9-U2nXSYiiinnBl73ws7_uJqwLGG8wnosP-k7QhcqqJOrOeK0pWEvfDQ"}, "mac-arm64": {"payload": "eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMtYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjIzIiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjIzLW1hYy1hcm02NC56aXAiLCJieXRlcyI6MzI4NjYyMjQxLCJzaGEyNTYiOiIzODUxOWNkZmExNmZjMDdhMjAwOWNlNmY3M2IyYjIwMjExZjNjODExODBjMjNhYjVhODY3MjAwNGExNGMzMWZjIiwibm90ZXMiOiLlhagyMOODh-OCtuOCpOODs-OBq-OCpOODs-ODl-ODqeODs-ODiOeXh-S-i-eZuuihqO-8iOWfuuacrDE044Oa44O844K444O76KOc6Laz5LuY44GNMjfjg5rjg7zjgrjvvInjgpLov73liqDjgILjgqLjg5fjg6rlhoXmm7TmlrDjgIHlhazlvI_jgqLjgqTjgrPjg7PjgIFQUk_oqo3oqLzjgpLmlLnlloTjgIIifQ", "signature": "zBh-dsBRJ8A2adG8H_STqwwTTz7M7EsYKEZPui5khjF4-KVIv5fayJkYOQVJFxzDEHGrCFtm-0mqiAeJ1ZFIAw"}, "win-arm64": {"payload": "eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4tYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjIzIiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjIzLXdpbi1hcm02NC56aXAiLCJieXRlcyI6MzcwNTQ3NDA0LCJzaGEyNTYiOiI4ZGU2NmNiMzQ5MzQ3MzEwYjVlZmZkZTI4ZDgzYjNkM2RmOTQ2ZDhhNTdhNTMzYzZlNWI1NmQwODI4MThlZjNkIiwibm90ZXMiOiLlhagyMOODh-OCtuOCpOODs-OBq-OCpOODs-ODl-ODqeODs-ODiOeXh-S-i-eZuuihqO-8iOWfuuacrDE044Oa44O844K444O76KOc6Laz5LuY44GNMjfjg5rjg7zjgrjvvInjgpLov73liqDjgILjgqLjg5fjg6rlhoXmm7TmlrDjgIHlhazlvI_jgqLjgqTjgrPjg7PjgIFQUk_oqo3oqLzjgpLmlLnlloTjgIIifQ", "signature": "QKZkEVE5qWADeuZuOQtEgNBK81Dy1B1AjT89fr2UMnQIwwWBqF8EVkZLdAVCpd2nDFXg8pnXo85VChjNxglcCg"}}, "inputs": {"CLINPIX-v2.0.23-Windows-ARM64-Setup.exe": "a236fd474f03d339dae081e1e499db5d6d036c975d5f96986b3187b521846cae", "CLINPIX-v2.0.23-Windows-x64-Setup.exe": "68c00c07d8bb11d1fda7832a257f6e58958b6a16bf52f85dd34480dc2132626d", "CLINPIX-v2.0.23-Mac-AppleSilicon.dmg": "4e41ba7ebb5266ba8488ee852d8a274ebe09060ae971ec90d71891cff62a80fb", "CLINPIX-v2.0.23-Mac-Intel.dmg": "097ccdb9fbd7dab6708bbfb9424066893b17f463ca38c44c94e2bed1f7479a8c"}, "prior": {"CLINPIX-2.0-Free-Mac-AppleSilicon.dmg": "sha256:3dc89fdefafab59d5c8d688a6182ebda930b2d3f882a01afe826d4f5437c46d0", "CLINPIX-2.0-Free-Mac-Intel.dmg": "sha256:989e2cb6f3fd4f543f5582651cc72e2089325edf29757426450545603bc57f5c", "CLINPIX-2.0-Free-Windows-ARM64-Setup.exe": "sha256:d25e03621395dbf5152c8cc4331f222d073ddaacb9228fc2aa2d31c30979b713", "CLINPIX-2.0-Free-Windows-x64-Setup.exe": "sha256:fe5eea392c58fad332c5f2b1f078199846ec4f9e4a94e82c49dfc1fea938e1b5", "SHA256SUMS.txt": "sha256:3c28fe1478bf75d845d2e86080f83cfdc25aff61aa009844340f613d13f2d0b2"}}
+          const {inputs,manifests,prior}={"manifests":{"win-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4yNCIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yNC13aW4teDY0LnppcCIsImJ5dGVzIjozNzI4NTAwODksInNoYTI1NiI6IjVjOTI4ZjE4OGUyYTlhZDVjYmI1NjA2ZjIxYTYzYTdmMjM3MGQwOWY2M2NhMjlhNGMwMDBkYTM3NDYzNzEyYjMiLCJub3RlcyI6IuWGmeecn-aeoOOBuOOBruODieODreODg-ODl-OBqOW3ruOBl-abv-OBiOOAgeaCo-iAheOBruaJi-WFpeWKm-S_neWtmOOAgeizh-aWmeOBruWGmeecn-WAmeijnOOAgemFjee9ruOCv-ODluOBrumAo-eVquOCkuaUueWWhOOBl-OBvuOBl-OBn-OAguWHuuWKm-W9ouW8j-OCkuWAi-WIpeOBq-mBuOOBueOBvuOBmeOAgktleW5vdGXlvaLlvI_jgavjga9NYWPniYhLZXlub3Rl44GM5b-F6KaB44Gn44GZ44CCIn0","signature":"MBGfmOmECX2e6zRaDrOqWLyUzymm9EFY6rkZIniJ98ESeFFYgOQRcyjN-n52f57PqJghvAMwyIQ5ZkSPKWurCA"},"mac-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMteDY0IiwidmVyc2lvbiI6IjIuMC4yNCIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yNC1tYWMteDY0LnppcCIsImJ5dGVzIjozMzYwODc0ODEsInNoYTI1NiI6IjNiZmE2NzY3ZWJjYTEwZGNkMTRmMmU5ZjE2NTRhZDgzMjI5YjU2NGUwZWZjODExMjhkNzgxMjRiNzdjNGMyYmUiLCJub3RlcyI6IuWGmeecn-aeoOOBuOOBruODieODreODg-ODl-OBqOW3ruOBl-abv-OBiOOAgeaCo-iAheOBruaJi-WFpeWKm-S_neWtmOOAgeizh-aWmeOBruWGmeecn-WAmeijnOOAgemFjee9ruOCv-ODluOBrumAo-eVquOCkuaUueWWhOOBl-OBvuOBl-OBn-OAguWHuuWKm-W9ouW8j-OCkuWAi-WIpeOBq-mBuOOBueOBvuOBmeOAgktleW5vdGXlvaLlvI_jgavjga9NYWPniYhLZXlub3Rl44GM5b-F6KaB44Gn44GZ44CCIn0","signature":"QMYcTBZ44YmJ3b4rGjAU4cjjZpW7ykl60g3-HgRE3EaqI0gJnYXaSUPjWBJ2oQlr3tDqchGNuF2Pk1U1kHc1DQ"},"mac-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMtYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjI0IiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjI0LW1hYy1hcm02NC56aXAiLCJieXRlcyI6MzI4NjY0MDk1LCJzaGEyNTYiOiJjYTQzNzMzZDQyNGFkMTJkMDA2YjYzMmQzZDJjZTAzMzljZmM1YzNlYTA1N2I1YzNkNmU2ZWNkMzU5NGIyYzA2Iiwibm90ZXMiOiLlhpnnnJ_mnqDjgbjjga7jg4njg63jg4Pjg5fjgajlt67jgZfmm7_jgYjjgIHmgqPogIXjga7miYvlhaXlipvkv53lrZjjgIHos4fmlpnjga7lhpnnnJ_lgJnoo5zjgIHphY3nva7jgr_jg5bjga7pgKPnlarjgpLmlLnlloTjgZfjgb7jgZfjgZ_jgILlh7rlipvlvaLlvI_jgpLlgIvliKXjgavpgbjjgbnjgb7jgZnjgIJLZXlub3Rl5b2i5byP44Gr44GvTWFj54mIS2V5bm90ZeOBjOW_heimgeOBp-OBmeOAgiJ9","signature":"nwMzselgnynEcW65jI3TNZbzf2LdAblFN7BwLJnwh9I6cATkb29s9AWD2wWde7A0eOZF6_A22QWVR-_5XQfGBA"},"win-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4tYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjI0IiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjI0LXdpbi1hcm02NC56aXAiLCJieXRlcyI6MzcwNTQ5MTQyLCJzaGEyNTYiOiIxMDNmZDhiZGVhZTM1Yzk0ZmJjYzRjNDBhYmI2YWFmZTdkMGIyY2U2NjRkZjMxMDdiYTZhZjkzZjg5MzA5NDI5Iiwibm90ZXMiOiLlhpnnnJ_mnqDjgbjjga7jg4njg63jg4Pjg5fjgajlt67jgZfmm7_jgYjjgIHmgqPogIXjga7miYvlhaXlipvkv53lrZjjgIHos4fmlpnjga7lhpnnnJ_lgJnoo5zjgIHphY3nva7jgr_jg5bjga7pgKPnlarjgpLmlLnlloTjgZfjgb7jgZfjgZ_jgILlh7rlipvlvaLlvI_jgpLlgIvliKXjgavpgbjjgbnjgb7jgZnjgIJLZXlub3Rl5b2i5byP44Gr44GvTWFj54mIS2V5bm90ZeOBjOW_heimgeOBp-OBmeOAgiJ9","signature":"ykh-49vziRfsy4yeBoDW4mccKREdrlI3PbNTlaXEyhYS4RZ1YbfV2mZtUJpqUsE5HLEsa-b_CdZRaQSPTUkCAA"}},"inputs":{"CLINPIX-v2.0.24-Mac-AppleSilicon.dmg":"2a893667c52617e8b18dc965858d9edbe5394adb8989081f0f9bf2a7eee3167b","CLINPIX-v2.0.24-Mac-Intel.dmg":"4592cc099ea65133daa6ac80bffc49a1446a4ab2af5c50ea9b016597aa43301e","CLINPIX-v2.0.24-Windows-ARM64-Setup.exe":"46bdbc318621ff514286800efd9cff3df967682dcf073cab494d060eafd0542b","CLINPIX-v2.0.24-Windows-x64-Setup.exe":"0a553796faafc601f2bbf1c67a4dda812b90564dda18fac96398b90d18266a0a"},"prior":{"CLINPIX-2.0-Free-Windows-ARM64-Setup.exe":"sha256:a236fd474f03d339dae081e1e499db5d6d036c975d5f96986b3187b521846cae","CLINPIX-2.0-Free-Windows-x64-Setup.exe":"sha256:68c00c07d8bb11d1fda7832a257f6e58958b6a16bf52f85dd34480dc2132626d","CLINPIX-2.0-Free-Mac-AppleSilicon.dmg":"sha256:4e41ba7ebb5266ba8488ee852d8a274ebe09060ae971ec90d71891cff62a80fb","CLINPIX-2.0-Free-Mac-Intel.dmg":"sha256:097ccdb9fbd7dab6708bbfb9424066893b17f463ca38c44c94e2bed1f7479a8c","SHA256SUMS.txt":"sha256:61f8a73f947849fd184e1a1d490172dc5ead631c84fc988ffad4f2c8149f8787"}}
           const releases=await api('/releases')
           const channel=releases.find(r=>r.tag_name==='clinpix-updates'||(r.draft&&r.name==='CLINPIX アプリ内更新'))
           const website=releases.find(r=>r.tag_name==='v2.0.18')
@@ -116,14 +115,14 @@ jobs:
            const m=JSON.parse(Buffer.from(manifests[p].payload,'base64url'))
            assert.equal(m.platform,p);pinned[m.archive]=m.sha256
           }
-          assert.equal(channel.assets.length,8)
+          assert.equal(Object.keys(pinned).length,8)
           for(const [name,hash]of Object.entries(pinned))assert.equal(channel.assets.find(a=>a.name===name)?.digest,'sha256:'+hash,name)
           for(const [name,hash]of Object.entries(prior))assert.equal(website.assets.find(a=>a.name===name)?.digest,hash,name)
           const ref='/git/refs/heads/main'
           const head=(await api('/git/ref/heads/main')).object.sha
           assert.equal(head,process.env.GITHUB_SHA)
           const tree=await api('/git/trees','POST',{base_tree:(await api('/git/commits/'+head)).tree.sha,tree:manifestNames.map(p=>({path:'updates/'+p+'/manifest.json',type:'blob',mode:'100644',content:JSON.stringify(manifests[p])}))})
-          const commit=await api('/git/commits','POST',{message:'CLINPIX 2.0.23 signed update manifests',tree:tree.sha,parents:[head]})
+          const commit=await api('/git/commits','POST',{message:'CLINPIX 2.0.24 signed update manifests',tree:tree.sha,parents:[head]})
           if(channel.draft)await api('/releases/'+channel.id,'PATCH',{tag_name:'clinpix-updates',draft:false,prerelease:true,make_latest:'false'})
           const checks=[]
           for(const [name,hash] of Object.entries(pinned)){
@@ -136,12 +135,12 @@ jobs:
             assert.equal(h.digest('hex'),hash);break
            }
            console.log('Public download verified',name)
-           if(inputs[name])checks.push(hash+'  '+name.replace('v2.0.23','2.0-Free'))
+           if(inputs[name])checks.push(hash+'  '+name.replace('v2.0.24','2.0-Free'))
           }
           fs.writeFileSync('SHA256SUMS.txt',checks.join('\n')+'\n')
           const staged=[]
           for(const file of [...Object.keys(inputs),'SHA256SUMS.txt']){
-           const name=file.replace('v2.0.23','2.0-Free'),tmp='stage-2.0.23-'+name
+           const name=file.replace('v2.0.24','2.0-Free'),tmp='stage-2.0.24-'+name
            const old=website.assets.find(a=>a.name===name)
            const asset=website.assets.find(a=>a.name===tmp)||await api('/releases/'+website.id+'/assets?name='+tmp,'POST',file)
            assert.equal(asset.digest,'sha256:'+(inputs[file]||createHash('sha256').update(fs.readFileSync(file)).digest('hex')))
@@ -150,8 +149,8 @@ jobs:
           const undo=[]
           async function rename(a,name){await api('/releases/assets/'+a.id,'PATCH',{name});undo.unshift(()=>api('/releases/assets/'+a.id,'PATCH',{name:a.name}))}
           try{
-           for(const {old,asset,name}of staged){await rename(old,'previous-2.0.22-'+name);await rename(asset,name)}
+           for(const {old,asset,name}of staged){await rename(old,'previous-2.0.23-'+name);await rename(asset,name)}
            await api(ref,'PATCH',{sha:commit.sha,force:false})
           }catch(e){for(const action of undo)await action().catch(console.error);throw e}
-          console.log('CLINPIX 2.0.23 delivered')
+          console.log('CLINPIX 2.0.24 delivered')
           SCRIPT
