@@ -1,0 +1,79 @@
+name: CLINPIX V2.0 verified release Dec 18
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish verified V2.0 updates to in-app update channel only
+        type: boolean
+        default: false
+concurrency: clinpix-verified-dec18
+permissions: {}
+jobs:
+  publish:
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Verify distribution and promote V2.0
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import fs from 'node:fs'
+          import {createHash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          import {Readable} from 'node:stream'
+          import {pipeline} from 'node:stream/promises'
+          const base='https://api.github.com/repos/tsunorisa-com/clinpix-downloads'
+          const api=async(path,method='GET',data)=>{
+           const file=typeof data==='string'
+           const response=await fetch((file?base.replace('api.github','uploads.github'):base)+path,{method,headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json',...(file?{'Content-Type':'application/octet-stream','Content-Length':String(fs.statSync(data).size)}:{'Content-Type':'application/json'})},redirect:'error',duplex:'half',body:file?fs.createReadStream(data):JSON.stringify(data)})
+           if(!response.ok)throw Error(method+' '+path+' '+response.status)
+           return response.json()
+          }
+          const {manifests}={"manifests":{"win-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4yNiIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yNi13aW4teDY0LnppcCIsImJ5dGVzIjozNzI4NDk2NzEsInNoYTI1NiI6IjIzMTQzMWUwYjhlZWVkNGE4OTViMDM1ZTFmMmY1ZjViYmUwNWNlZDhiZTJmYTJmMzMwZDQ4NmRmOGNkOWEyNzAiLCJub3RlcyI6IldpbmRvd3Pmm7TmlrDjgajos4fmlpnkvZzmiJDjga7lhpnnnJ_nt6jpm4bjg7vnp7vli5XjgpLmlLnlloTjgILml6fniYjntYLkuoblvozjgavmlrDniYjjgYzplovjgYvjgarjgYTloLTlkIjjgIHliJ3lm57jga7jgb8gV2luZG93c-OCreODvO-8i1Ig44Gn5qyh44Gu44OR44K544KS5a6f6KGM44GX44CB44K544K_44O844OI44Oh44OL44Ol44O844KS5paw54mI44Gr5YiH44KK5pu_44GI44Gm44GP44Gg44GV44GE44CCXG5cIiVMT0NBTEFQUERBVEElXFxQcm9ncmFtc1xcQ0xJTlBJWFxcQ0xJTlBJWCAyLjAuMjYgd2luLXg2NFxcQ0xJTlBJWC5leGVcIiJ9","signature":"o6tVDDCcJs0fo7n-hW3FqfQPZdSFX8foMTTVaMoheU3zEnX5TFIYqU4X1vGQgWMEVLm7jHwIz_9qDE8WuowSBQ"},"mac-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMteDY0IiwidmVyc2lvbiI6IjIuMC4yNSIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yNS1tYWMteDY0LnppcCIsImJ5dGVzIjozMzYwODY2MTEsInNoYTI1NiI6ImRlM2U4NTZiOTc2YjRjNzg0NWE5ZGJjMDQ3Yzk0N2NhYWEyNmFiYTYwYzNhNTg4NDdjNDlhNTY2ZWI5ZTVkOTIiLCJub3RlcyI6IldpbmRvd3Pmm7TmlrDjga7lho3oqabooYzjgpLmlLnlloTjgILos4fmlpnkvZzmiJDjga7lhpnnnJ_jgpLjg4njg6njg4PjgrDjgafnp7vli5Xjg7vkuqTmj5vjgIHjg4Djg5bjg6vjgq_jg6rjg4Pjgq_jgafnt6jpm4bjgafjgY3jgb7jgZnjgILmm7TmlrDlvozjga_jgIzmlrDniYjjgpLotbfli5XjgI3jgpLpgbjjgpPjgafjgY_jgaDjgZXjgYTjgIIifQ","signature":"M6YgK8Zgi4YooxT15MYfJgBxWzP0TO5NtZ_ER_LRK-PPyckEViY3FhiVQJdGEVbekPR4uDxwszYT5E7uuNOMAA"},"mac-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMtYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjI1IiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjI1LW1hYy1hcm02NC56aXAiLCJieXRlcyI6MzI4NjYzMjI5LCJzaGEyNTYiOiJhZGE3NTBkZGMwNjM1MDc2ZDE0MDk1MGJjNTg5OGQ0ZWUxMTg1ZWE0OGI0NzJkMTkxMjgwMDI1ZDc2MDM1ZDc2Iiwibm90ZXMiOiJXaW5kb3dz5pu05paw44Gu5YaN6Kmm6KGM44KS5pS55ZaE44CC6LOH5paZ5L2c5oiQ44Gu5YaZ55yf44KS44OJ44Op44OD44Kw44Gn56e75YuV44O75Lqk5o-b44CB44OA44OW44Or44Kv44Oq44OD44Kv44Gn57eo6ZuG44Gn44GN44G-44GZ44CC5pu05paw5b6M44Gv44CM5paw54mI44KS6LW35YuV44CN44KS6YG444KT44Gn44GP44Gg44GV44GE44CCIn0","signature":"YKyGFBg9hYVoS_j7CsmRWg91ZtjsD4-dWmo1Y_TGIA09Jl3wwTcp2TrZcCBqVs52G25gdLpOIPJQfETDDXzgCA"},"win-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4tYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjI2IiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjI2LXdpbi1hcm02NC56aXAiLCJieXRlcyI6MzcwNTQ4NzI0LCJzaGEyNTYiOiI0Y2NhOWJlNWJlMmE0ODNjZjljMGNhMjUyNGVlODEzM2YwMzE5YjI5NjY3ZTFhNzNhNDU4MWU4MDEwMWM4NWY2Iiwibm90ZXMiOiJXaW5kb3dz5pu05paw44Go6LOH5paZ5L2c5oiQ44Gu5YaZ55yf57eo6ZuG44O756e75YuV44KS5pS55ZaE44CC5pen54mI57WC5LqG5b6M44Gr5paw54mI44GM6ZaL44GL44Gq44GE5aC05ZCI44CB5Yid5Zue44Gu44G_IFdpbmRvd3Pjgq3jg7zvvItSIOOBp-asoeOBruODkeOCueOCkuWun-ihjOOBl-OAgeOCueOCv-ODvOODiOODoeODi-ODpeODvOOCkuaWsOeJiOOBq-WIh-OCiuabv-OBiOOBpuOBj-OBoOOBleOBhOOAglxuXCIlTE9DQUxBUFBEQVRBJVxcUHJvZ3JhbXNcXENMSU5QSVhcXENMSU5QSVggMi4wLjI2IHdpbi1hcm02NFxcQ0xJTlBJWC5leGVcIiJ9","signature":"THk3btZpTSWk7TKVAHV1QznQvIrmFRYpQK0FHZutdU8gi_okr-z-DwGj2mc9Rnx6WaqD6O9Z0USNSnPRBOZQDA"}}}
+          const releases=await api('/releases')
+          const channel=releases.find(r=>r.tag_name==='clinpix-updates'||(r.draft&&r.name==='CLINPIX アプリ内更新'))
+          assert(channel && !channel.draft)
+          const manifestNames=Object.keys(manifests)
+          const proofs={"mac-x64":[155114064339,50243188280,"f811c8081e1e28a5d1b1bb3043831f8acccc5a4a","launch (macos-15-intel, mac-x64, de3e856b976b4c7845a9dbc047c947caaa26aba60c3a58847c49a566eb9e5d92)"],"mac-arm64":[154954826477,50241377702,"db9b62905909af7307e15650072d2e95d3b13648","launch (macos-15, mac-arm64, ada750ddc0635076d140950bc5898d4ee1185ea48b472d191280025d76035d76)"],"win-arm64":[155114065051,50243188280,"f811c8081e1e28a5d1b1bb3043831f8acccc5a4a","launch (windows-11-arm, win-arm64, 4cca9be5be2a483cf9c0ca2524ee8133f0319b29667e1a73a4581e80101c85f6)"],"win-x64":[155114151443,50243188280,"f811c8081e1e28a5d1b1bb3043831f8acccc5a4a","launch (windows-2025, win-x64, 231431e0b8eeed4a895b035e1f2f5f5bbe05ced8be2fa2f330d486df8cd9a270)"]}
+          const pinned={}
+          for(const p of manifestNames){
+           const m=JSON.parse(Buffer.from(manifests[p].payload,'base64url'))
+           const [jobId,runId,sha,name]=proofs[p]
+           const job=await api('/actions/jobs/'+jobId)
+           assert.equal(job.name,name)
+           assert.equal(job.run_id,runId)
+           assert.equal(job.head_sha,sha)
+           assert.equal(job.conclusion,'success')
+           assert(job.name.endsWith(', '+p+', '+m.sha256+')'))
+           for(const label of ['Download and verify pinned release archive','Launch and check native UI'])
+             assert.equal(job.steps.find(s=>s.name===label)?.conclusion,'success')
+           console.log('Prior native launch confirmed',p,job.html_url)
+           assert.equal(m.platform,p);pinned[m.archive]=m.sha256
+          }
+          assert.equal(Object.keys(pinned).length,4)
+          for(const [name,hash]of Object.entries(pinned))assert.equal(channel.assets.find(a=>a.name===name)?.digest,'sha256:'+hash,name)
+          const ref='/git/refs/heads/main'
+          const head=(await api('/git/ref/heads/main')).object.sha
+          assert.equal(head,process.env.GITHUB_SHA)
+          const tree=await api('/git/trees','POST',{base_tree:(await api('/git/commits/'+head)).tree.sha,tree:manifestNames.map(p=>({path:'updates/'+p+'/manifest.json',type:'blob',mode:'100644',content:JSON.stringify(manifests[p])}))})
+          const commit=await api('/git/commits','POST',{message:'CLINPIX V2.0 signed update manifests',tree:tree.sha,parents:[head]})
+          for(const [name,hash] of Object.entries(pinned)){
+           const url='https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/'+name
+           for(let i=0;i<6;i++){
+            const r=await fetch(url)
+            if(!r.ok){if(i===5)throw Error(name+' '+r.status);await new Promise(r=>setTimeout(r,5000));continue}
+            await pipeline(Readable.fromWeb(r.body),fs.createWriteStream(name))
+            const h=createHash('sha256');for await(const chunk of fs.createReadStream(name))h.update(chunk)
+            assert.equal(h.digest('hex'),hash);break
+           }
+           console.log('Public download verified',name)
+          }
+          await api(ref,'PATCH',{sha:commit.sha,force:false})
+          console.log('CLINPIX V2.0 in-app updates delivered')
+          SCRIPT
