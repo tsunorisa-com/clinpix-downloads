@@ -1,12 +1,12 @@
-name: CLINPIX V2.0 build 2.0.25 native launch
+name: CLINPIX V2.0 build 2.0.25 Windows restart check
 on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish verified 2.0.25 to in-app update channel only
+        description: Diagnostics only (no publishing)
         type: boolean
         default: false
-concurrency: clinpix-2025-release
+concurrency: clinpix-switch-diagnostics
 permissions: {}
 jobs:
   launch:
@@ -17,12 +17,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: macos-15-intel
-            platform: mac-x64
-            digest: de3e856b976b4c7845a9dbc047c947caaa26aba60c3a58847c49a566eb9e5d92
-          - runner: macos-15
-            platform: mac-arm64
-            digest: ada750ddc0635076d140950bc5898d4ee1185ea48b472d191280025d76035d76
           - runner: windows-2025
             platform: win-x64
             digest: d6c52d936c9355cfa11d1e79feb20481f2cc586f8fb9b3e0663588b5a13527c4
@@ -33,172 +27,114 @@ jobs:
     env:
       TARGET: ${{ matrix.platform }}
     steps:
-      - name: Download and verify pinned release archive
-        shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EXPECT: ${{ matrix.digest }}
-        run: |
-          $base = 'https://api.github.com/repos/tsunorisa-com/clinpix-downloads/releases'
-          $headers = @{Authorization="Bearer $env:GH_TOKEN"; Accept='application/vnd.github+json'}
-          $r = Invoke-RestMethod -Uri $base -Headers $headers | ForEach-Object { $_ } | Where-Object { $_.tag_name -eq 'clinpix-updates' -or ($_.draft -and $_.name -eq 'CLINPIX アプリ内更新') }
-          $file = "CLINPIX-2.0.25-$env:TARGET.zip"
-          $asset = $r.assets | Where-Object name -eq $file
-          if (!$asset.id) { throw 'Update package missing' }
-          $headers.Accept = 'application/octet-stream'
-          Invoke-WebRequest -Uri "$base/assets/$($asset.id)" -Headers $headers -OutFile release.zip
-          if ((Get-FileHash release.zip).Hash -ne $env:EXPECT) { throw 'Invalid archive hash' }
-          Write-Host "Verified $file"
-      - name: Launch and check native UI
+      - name: Check folder replacement in temporary directory
         shell: pwsh
         run: |
-          $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
-          if (!$env:TARGET.EndsWith($arch)) { throw "Wrong CPU $arch" }
-          if ($IsMacOS) {
-            /usr/bin/ditto -x -k release.zip unpacked
-            $bundle = (Get-ChildItem unpacked -Filter *.app)[0].FullName
-            /usr/bin/codesign --verify --deep --strict $bundle
-            if ($LASTEXITCODE) { throw 'Signature check failed' }
-            $exe = "$bundle/Contents/MacOS/CLINPIX"
-          } else {
-          $prior = @{'win-x64'='c2e473f47bddf86d1e6b1ec6add11e380883e63f234b0bbb2125edfc99c232ca';'win-arm64'='8de66cb349347310b5effde28d83b3d3df946d8a57a533c6e5b56d082818ef3d'}
-          $oldName = "CLINPIX-2.0.23-$env:TARGET.zip"
-          Invoke-WebRequest -Uri "https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/$oldName" -OutFile old.zip
-          if ((Get-FileHash old.zip).Hash -ne $prior[$env:TARGET]) {throw 'Invalid prior archive'}
-          Expand-Archive -LiteralPath old.zip -DestinationPath before
-          $root = New-Item -ItemType Directory -Force -Path "Programs/CLINPIX"
-          $current = Join-Path $root.FullName ("2.0.23-"+$arch)
-          Move-Item -LiteralPath (Get-ChildItem before -Recurse -Filter CLINPIX.exe)[0].Directory.FullName -Destination $current
-          $exe = Join-Path $current 'CLINPIX.exe'
-          '{"win-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4yNSIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yNS13aW4teDY0LnppcCIsImJ5dGVzIjozNzI4NDkzNzcsInNoYTI1NiI6ImQ2YzUyZDkzNmM5MzU1Y2ZhMTFkMWU3OWZlYjIwNDgxZjJjYzU4NmY4ZmI5YjNlMDY2MzU4OGI1YTEzNTI3YzQiLCJub3RlcyI6IldpbmRvd3Pmm7TmlrDjga7lho3oqabooYzjgpLmlLnlloTjgILos4fmlpnkvZzmiJDjga7lhpnnnJ_jgpLjg4njg6njg4PjgrDjgafnp7vli5Xjg7vkuqTmj5vjgIHjg4Djg5bjg6vjgq_jg6rjg4Pjgq_jgafnt6jpm4bjgafjgY3jgb7jgZnjgILmm7TmlrDlvozjga_jgIzmlrDniYjjgpLotbfli5XjgI3jgpLpgbjjgpPjgafjgY_jgaDjgZXjgYTjgIIifQ","signature":"5fAJW7UDO3HCIXTtndYuPMwJ9vaeoDw3h58C7BXiBdI4tJOMsFm5dFskNCDJX8UJ6kesq4IOiA3BsG0VT3yeDg"},"win-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4tYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjI1IiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjI1LXdpbi1hcm02NC56aXAiLCJieXRlcyI6MzcwNTQ4NDMxLCJzaGEyNTYiOiIxZDE2OTA3ZDhlOWZlYzBjNGVjMTY5OWMxMGQ5MGMyZDBjMTk3ODAwNWZkOGMzNzJlNjYyYjZlOTQwZGZmZjg3Iiwibm90ZXMiOiJXaW5kb3dz5pu05paw44Gu5YaN6Kmm6KGM44KS5pS55ZaE44CC6LOH5paZ5L2c5oiQ44Gu5YaZ55yf44KS44OJ44Op44OD44Kw44Gn56e75YuV44O75Lqk5o-b44CB44OA44OW44Or44Kv44Oq44OD44Kv44Gn57eo6ZuG44Gn44GN44G-44GZ44CC5pu05paw5b6M44Gv44CM5paw54mI44KS6LW35YuV44CN44KS6YG444KT44Gn44GP44Gg44GV44GE44CCIn0","signature":"hQiVXL5FZJ-rNtQieQdf3BlLn8uhZzszST7QC-gJiQOvdgwFBai14GbN9djq8Z-lw2e2nk5zfjfpGwjKvtZTDA"}}' | Set-Content envelopes.json -Encoding utf8NoBOM
-          @'
-          const fs=require('node:fs'), path=require('node:path'),assert=require('node:assert/strict')
-          const {once}=require('node:events')
-          const platform=process.env.TARGET
-          const parent=path.resolve('Programs','CLINPIX')
-          function load(folder,label){
-           const b=fs.readFileSync(path.join(folder,'resources','app.asar'))
-           const files=JSON.parse(b.toString('utf8',16,16+b.readUInt32LE(12))).files
-           const dir=path.resolve(label)
-           fs.mkdirSync(dir)
-           for(const name of ['clinpix-update-config.json','clinpix-update.cjs','clinpix-update-ipc.cjs','archive-security.cjs','windows-storage.cjs']){
-            const f=files[name],start=8+b.readUInt32LE(4)+Number(f.offset)
-            fs.writeFileSync(path.join(dir,name),b.subarray(start,start+f.size))
-           }
-           return {up:require(dir+'/clinpix-update.cjs'),ipc:require(dir+'/clinpix-update-ipc.cjs'),cfg:require(dir+'/clinpix-update-config.json')}
-          }
-          async function test(){
-           const current=path.join(parent,'2.0.23-'+platform.slice(4))
-           const prev=load(current,'client23')
-           const manifest=JSON.parse(fs.readFileSync('envelopes.json','utf8'))[platform]
-           const opts={parent,archive:path.resolve('release.zip'),signedChannel:true}
-           const signed=api=>api.up.verifyReleaseEnvelope(JSON.stringify(manifest),{...api.cfg,currentVersion:'2.0.23',platform})
-           const residue=path.join(parent,'CLINPIX 2.0.24 '+platform)
-           fs.mkdirSync(residue);fs.writeFileSync(path.join(residue,'keep'),'preserved')
-           const prepare=api=>api.up.prepareWindowsUpdate({...opts,release:signed(api)})
-           const next=await prev.up.installPreparedUpdate(await prepare(prev))
-           await assert.rejects(prepare(prev),/同じバージョン/)
-           const fixed=load(next,'client25')
-           const retry=await fixed.up.installPreparedUpdate(await prepare(fixed))
-           assert.notEqual(retry,next)
-           assert.equal(fs.readFileSync(path.join(residue,'keep'),'utf8'),'preserved')
-           assert(fs.existsSync(path.join(retry,'CLINPIX.exe')))
-           console.log('PASS signed install, collision reproduction and retry')
-           const host=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},3500)'],{stdio:'ignore'})
-           const child=prev.ipc.switchAfterQuit(true,current,next,parent,host.pid)
-           const [code]=await once(child,'exit')
-           console.log('Switch exit',code,fs.readdirSync(parent))
-           console.log('Installed',JSON.parse(fs.readFileSync(path.join(current,'resources','clinpix-build.json'))).version)
-          }
-          test().catch(e=>{console.error(e);process.exitCode=1})
-          '@ | Set-Content native25.cjs -Encoding utf8NoBOM
-          # Launch the client as it would run from Explorer, outside the pwsh 7 module session.
           Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
-          powershell.exe -NoProfile -NonInteractive -Command '(Get-Command Expand-Archive).Module.Path'
-          node native25.cjs
-          if ($LASTEXITCODE) {throw 'Update client test failed'}
-          for ($i=0;$i -lt 35;$i++) {
-            Start-Sleep -Seconds 1
-            $app=Get-Process -Name CLINPIX -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle } | Select-Object -First 1
-            if ($app) {break}
+          @'
+          const fs=require('node:fs'),path=require('node:path'),{spawn}=require('node:child_process')
+          const powershellExecutable=()=>path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe')
+          const {once}=require('node:events')
+          async function test(mode,switchAfterQuit){
+           const parent=path.resolve(mode);fs.mkdirSync(parent)
+           const current=path.join(parent,'old'),next=path.join(parent,'new')
+           for(const dir of [current,next]){fs.mkdirSync(dir);fs.copyFileSync(path.join(process.env.SystemRoot,'System32','whoami.exe'),path.join(dir,'Sample.exe'))}
+           const host=spawn(process.execPath,['-e','setTimeout(()=>{},2100)'],{stdio:'ignore'})
+           const child=switchAfterQuit(true,current,next,parent,host.pid)
+           const [code]=await once(child,'exit')
+           console.log('RESULT',mode,code,fs.readdirSync(parent).join(' '),fs.existsSync(path.join(parent,'trace'))?fs.readFileSync(path.join(parent,'trace'),'utf8'):'NO TRACE')
           }
-          if (!$app) {
-            Write-Host "Expected path $exe"
-            Get-Process -Name CLINPIX -ErrorAction SilentlyContinue | Format-Table Id,Path,MainWindowHandle -AutoSize | Out-String -Width 300 | Write-Host
-            throw 'Updated app failed to start'
+          async function run(){
+          await test('actual',function doMove(win,a,b,c,id){
+           const script=[
+           "$ErrorActionPreference='Stop'",
+           "$from=$env:TEST_FROM; $to=$env:TEST_TO",
+           'Wait-Process -Id $env:TEST_ID -Timeout 10 -ErrorAction SilentlyContinue',
+           'if(Get-Process -Id $env:TEST_ID -ErrorAction SilentlyContinue){exit 1}',
+           'function Restart {Start-Process -FilePath (Join-Path $from Sample.exe) -WorkingDirectory $from}',
+           'try {',
+           '[IO.Directory]::Move($from,$from+"backup")',
+           'if(-not [IO.Directory]::Exists($from+"backup")){throw "locked"}',
+           '[IO.Directory]::Move($to,$from);Restart',
+           '} catch {',
+           'throw $_',
+           '}'
+           ].join('\n');
+           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:true,windowsHide:true,stdio:'ignore',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
+          })
+          await test('trace',function doMove(win,a,b,c,id){
+           const script=[
+            "[IO.File]::WriteAllText((Join-Path $env:TEST_FROM '../trace'),'start')",
+           "$ErrorActionPreference='Stop'",
+           "$from=$env:TEST_FROM; $to=$env:TEST_TO",
+           'Wait-Process -Id $env:TEST_ID -Timeout 10 -ErrorAction SilentlyContinue',
+           'if(Get-Process -Id $env:TEST_ID -ErrorAction SilentlyContinue){exit 1}',
+           'function Restart {Start-Process -FilePath (Join-Path $from Sample.exe) -WorkingDirectory $from}',
+           'try {',
+           '[IO.Directory]::Move($from,$from+"backup")',
+           'if(-not [IO.Directory]::Exists($from+"backup")){throw "locked"}',
+           '[IO.Directory]::Move($to,$from);Restart',
+           '} catch {',
+           'throw $_',
+           '}'
+           ].join('\n');
+           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:true,windowsHide:true,stdio:'inherit',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
+          })
+          await test('single',function doMove(win,a,b,c,id){
+           const script=[
+            "[IO.File]::WriteAllText((Join-Path $env:TEST_FROM '../trace'),'start')",
+           "$ErrorActionPreference='Stop'",
+           "$from=$env:TEST_FROM; $to=$env:TEST_TO",
+           'Wait-Process -Id $env:TEST_ID -Timeout 10 -ErrorAction SilentlyContinue',
+           'if(Get-Process -Id $env:TEST_ID -ErrorAction SilentlyContinue){exit 1}',
+           'function Restart {Start-Process -FilePath (Join-Path $from Sample.exe) -WorkingDirectory $from}',
+           'try {',
+           '[IO.Directory]::Move($from,$from+"backup")',
+           'if(-not [IO.Directory]::Exists($from+"backup")){throw "locked"}',
+           '[IO.Directory]::Move($to,$from);Restart',
+           '} catch {',
+           'throw $_',
+           '}'
+           ].join('; ').replaceAll('{;','{').replaceAll('; }',' }');
+           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:true,windowsHide:true,stdio:'inherit',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
+          })
+          await test('visible',function doMove(win,a,b,c,id){
+           const script=[
+            "[IO.File]::WriteAllText((Join-Path $env:TEST_FROM '../trace'),'start')",
+           "$ErrorActionPreference='Stop'",
+           "$from=$env:TEST_FROM; $to=$env:TEST_TO",
+           'Wait-Process -Id $env:TEST_ID -Timeout 10 -ErrorAction SilentlyContinue',
+           'if(Get-Process -Id $env:TEST_ID -ErrorAction SilentlyContinue){exit 1}',
+           'function Restart {Start-Process -FilePath (Join-Path $from Sample.exe) -WorkingDirectory $from}',
+           'try {',
+           '[IO.Directory]::Move($from,$from+"backup")',
+           'if(-not [IO.Directory]::Exists($from+"backup")){throw "locked"}',
+           '[IO.Directory]::Move($to,$from);Restart',
+           '} catch {',
+           'throw $_',
+           '}'
+           ].join('\n');
+           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command',script],{cwd:c,detached:false,windowsHide:false,stdio:'inherit',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
+          })
+          await test('block',function doMove(win,a,b,c,id){
+           const script=[
+            "[IO.File]::WriteAllText((Join-Path $env:TEST_FROM '../trace'),'start')",
+           "$ErrorActionPreference='Stop'",
+           "$from=$env:TEST_FROM; $to=$env:TEST_TO",
+           'Wait-Process -Id $env:TEST_ID -Timeout 10 -ErrorAction SilentlyContinue',
+           'if(Get-Process -Id $env:TEST_ID -ErrorAction SilentlyContinue){exit 1}',
+           'function Restart {Start-Process -FilePath (Join-Path $from Sample.exe) -WorkingDirectory $from}',
+           'try {',
+           '[IO.Directory]::Move($from,$from+"backup")',
+           'if(-not [IO.Directory]::Exists($from+"backup")){throw "locked"}',
+           '[IO.Directory]::Move($to,$from);Restart',
+           '} catch {',
+           'throw $_',
+           '}'
+           ].join('\n');
+           return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-Command','& { '+script+' }'],{cwd:c,detached:true,windowsHide:true,stdio:'inherit',env:{...process.env,TEST_ID:String(id),TEST_FROM:a,TEST_TO:b}})
+          })
           }
-          $metadata=Get-Content (Join-Path $current 'resources/clinpix-build.json') -Raw | ConvertFrom-Json
-          if ($metadata.version -ne '2.0.25') {throw 'Unexpected installed build'}
-          Write-Host 'PASS 2.0.23 to 2.0.25 restart'
-          }
-          if ($IsMacOS) { $app = Start-Process -FilePath $exe -PassThru }
-          try {
-            Start-Sleep -Seconds 30
-            $app.Refresh()
-            if ($app.HasExited) { throw "Unexpected exit $($app.ExitCode)" }
-            if ($IsMacOS) {
-              $renderer = /bin/ps -axo ppid,command | Where-Object { $_.Trim().StartsWith("$($app.Id) ") -and $_.Contains('--type=renderer') }
-              if (!$renderer) { throw 'No live editor renderer' }
-            } else {
-              if (!$app.Responding -or !$app.MainWindowHandle) { throw 'Editor window unavailable' }
-              Write-Host $app.MainWindowTitle
-            }
-            Write-Host "PASS $env:TARGET native launch"
-          } finally { if (!$app.HasExited) { $app.Kill() } }
-  publish:
-    needs: launch
-    if: inputs.publish && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: write
-    steps:
-      - name: Verify distribution and promote 2.0.25
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          node --input-type=module <<'SCRIPT'
-          import fs from 'node:fs'
-          import {createHash} from 'node:crypto'
-          import assert from 'node:assert/strict'
-          import {Readable} from 'node:stream'
-          import {pipeline} from 'node:stream/promises'
-          const base='https://api.github.com/repos/tsunorisa-com/clinpix-downloads'
-          const api=async(path,method='GET',data)=>{
-           const file=typeof data==='string'
-           const response=await fetch((file?base.replace('api.github','uploads.github'):base)+path,{method,headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json',...(file?{'Content-Type':'application/octet-stream','Content-Length':String(fs.statSync(data).size)}:{'Content-Type':'application/json'})},redirect:'error',duplex:'half',body:file?fs.createReadStream(data):JSON.stringify(data)})
-           if(!response.ok)throw Error(method+' '+path+' '+response.status)
-           return response.json()
-          }
-          const {manifests}={"manifests":{"win-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4yNSIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yNS13aW4teDY0LnppcCIsImJ5dGVzIjozNzI4NDkzNzcsInNoYTI1NiI6ImQ2YzUyZDkzNmM5MzU1Y2ZhMTFkMWU3OWZlYjIwNDgxZjJjYzU4NmY4ZmI5YjNlMDY2MzU4OGI1YTEzNTI3YzQiLCJub3RlcyI6IldpbmRvd3Pmm7TmlrDjga7lho3oqabooYzjgpLmlLnlloTjgILos4fmlpnkvZzmiJDjga7lhpnnnJ_jgpLjg4njg6njg4PjgrDjgafnp7vli5Xjg7vkuqTmj5vjgIHjg4Djg5bjg6vjgq_jg6rjg4Pjgq_jgafnt6jpm4bjgafjgY3jgb7jgZnjgILmm7TmlrDlvozjga_jgIzmlrDniYjjgpLotbfli5XjgI3jgpLpgbjjgpPjgafjgY_jgaDjgZXjgYTjgIIifQ","signature":"5fAJW7UDO3HCIXTtndYuPMwJ9vaeoDw3h58C7BXiBdI4tJOMsFm5dFskNCDJX8UJ6kesq4IOiA3BsG0VT3yeDg"},"mac-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMteDY0IiwidmVyc2lvbiI6IjIuMC4yNSIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4yNS1tYWMteDY0LnppcCIsImJ5dGVzIjozMzYwODY2MTEsInNoYTI1NiI6ImRlM2U4NTZiOTc2YjRjNzg0NWE5ZGJjMDQ3Yzk0N2NhYWEyNmFiYTYwYzNhNTg4NDdjNDlhNTY2ZWI5ZTVkOTIiLCJub3RlcyI6IldpbmRvd3Pmm7TmlrDjga7lho3oqabooYzjgpLmlLnlloTjgILos4fmlpnkvZzmiJDjga7lhpnnnJ_jgpLjg4njg6njg4PjgrDjgafnp7vli5Xjg7vkuqTmj5vjgIHjg4Djg5bjg6vjgq_jg6rjg4Pjgq_jgafnt6jpm4bjgafjgY3jgb7jgZnjgILmm7TmlrDlvozjga_jgIzmlrDniYjjgpLotbfli5XjgI3jgpLpgbjjgpPjgafjgY_jgaDjgZXjgYTjgIIifQ","signature":"M6YgK8Zgi4YooxT15MYfJgBxWzP0TO5NtZ_ER_LRK-PPyckEViY3FhiVQJdGEVbekPR4uDxwszYT5E7uuNOMAA"},"mac-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMtYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjI1IiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjI1LW1hYy1hcm02NC56aXAiLCJieXRlcyI6MzI4NjYzMjI5LCJzaGEyNTYiOiJhZGE3NTBkZGMwNjM1MDc2ZDE0MDk1MGJjNTg5OGQ0ZWUxMTg1ZWE0OGI0NzJkMTkxMjgwMDI1ZDc2MDM1ZDc2Iiwibm90ZXMiOiJXaW5kb3dz5pu05paw44Gu5YaN6Kmm6KGM44KS5pS55ZaE44CC6LOH5paZ5L2c5oiQ44Gu5YaZ55yf44KS44OJ44Op44OD44Kw44Gn56e75YuV44O75Lqk5o-b44CB44OA44OW44Or44Kv44Oq44OD44Kv44Gn57eo6ZuG44Gn44GN44G-44GZ44CC5pu05paw5b6M44Gv44CM5paw54mI44KS6LW35YuV44CN44KS6YG444KT44Gn44GP44Gg44GV44GE44CCIn0","signature":"YKyGFBg9hYVoS_j7CsmRWg91ZtjsD4-dWmo1Y_TGIA09Jl3wwTcp2TrZcCBqVs52G25gdLpOIPJQfETDDXzgCA"},"win-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4tYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjI1IiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjI1LXdpbi1hcm02NC56aXAiLCJieXRlcyI6MzcwNTQ4NDMxLCJzaGEyNTYiOiIxZDE2OTA3ZDhlOWZlYzBjNGVjMTY5OWMxMGQ5MGMyZDBjMTk3ODAwNWZkOGMzNzJlNjYyYjZlOTQwZGZmZjg3Iiwibm90ZXMiOiJXaW5kb3dz5pu05paw44Gu5YaN6Kmm6KGM44KS5pS55ZaE44CC6LOH5paZ5L2c5oiQ44Gu5YaZ55yf44KS44OJ44Op44OD44Kw44Gn56e75YuV44O75Lqk5o-b44CB44OA44OW44Or44Kv44Oq44OD44Kv44Gn57eo6ZuG44Gn44GN44G-44GZ44CC5pu05paw5b6M44Gv44CM5paw54mI44KS6LW35YuV44CN44KS6YG444KT44Gn44GP44Gg44GV44GE44CCIn0","signature":"hQiVXL5FZJ-rNtQieQdf3BlLn8uhZzszST7QC-gJiQOvdgwFBai14GbN9djq8Z-lw2e2nk5zfjfpGwjKvtZTDA"}}}
-          const releases=await api('/releases')
-          const channel=releases.find(r=>r.tag_name==='clinpix-updates'||(r.draft&&r.name==='CLINPIX アプリ内更新'))
-          assert(channel && !channel.draft)
-          const manifestNames=Object.keys(manifests)
-          const pinned={}
-          for(const p of manifestNames){
-           const m=JSON.parse(Buffer.from(manifests[p].payload,'base64url'))
-           assert.equal(m.platform,p);pinned[m.archive]=m.sha256
-          }
-          assert.equal(Object.keys(pinned).length,4)
-          for(const [name,hash]of Object.entries(pinned))assert.equal(channel.assets.find(a=>a.name===name)?.digest,'sha256:'+hash,name)
-          const ref='/git/refs/heads/main'
-          const head=(await api('/git/ref/heads/main')).object.sha
-          assert.equal(head,process.env.GITHUB_SHA)
-          const tree=await api('/git/trees','POST',{base_tree:(await api('/git/commits/'+head)).tree.sha,tree:manifestNames.map(p=>({path:'updates/'+p+'/manifest.json',type:'blob',mode:'100644',content:JSON.stringify(manifests[p])}))})
-          const commit=await api('/git/commits','POST',{message:'CLINPIX 2.0.25 signed update manifests',tree:tree.sha,parents:[head]})
-          for(const [name,hash] of Object.entries(pinned)){
-           const url='https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/'+name
-           for(let i=0;i<6;i++){
-            const r=await fetch(url)
-            if(!r.ok){if(i===5)throw Error(name+' '+r.status);await new Promise(r=>setTimeout(r,5000));continue}
-            await pipeline(Readable.fromWeb(r.body),fs.createWriteStream(name))
-            const h=createHash('sha256');for await(const chunk of fs.createReadStream(name))h.update(chunk)
-            assert.equal(h.digest('hex'),hash);break
-           }
-           console.log('Public download verified',name)
-          }
-          await api(ref,'PATCH',{sha:commit.sha,force:false})
-          console.log('CLINPIX V2.0 in-app updates delivered')
-          SCRIPT
+          run()
+          '@ | Set-Content test.cjs -Encoding utf8NoBOM
+          node test.cjs
