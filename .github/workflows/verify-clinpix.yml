@@ -109,6 +109,9 @@ jobs:
           }
           test().catch(e=>{console.error(e);process.exitCode=1})
           '@ | Set-Content native25.cjs -Encoding utf8NoBOM
+          # Launch the client as it would run from Explorer, outside the pwsh 7 module session.
+          Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
+          powershell.exe -NoProfile -NonInteractive -Command '(Get-Command Expand-Archive).Module.Path'
           node native25.cjs
           if ($LASTEXITCODE) {throw 'Update client test failed'}
           for ($i=0;$i -lt 60;$i++) {
