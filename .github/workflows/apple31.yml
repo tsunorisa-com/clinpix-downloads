@@ -1,0 +1,138 @@
+name: CLINPIX V2.0 2.0.31 Apple Silicon OCR
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish Apple Silicon only to in-app update channel only
+        type: boolean
+        default: false
+concurrency: clinpix-2025-release
+permissions: {}
+jobs:
+  launch:
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: mac-arm64
+            digest: 0f18af0bf30102727c73fa5eb0c8f6a7b6386cd491e217d87d2f536ad53edbcd
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.platform }}
+    steps:
+      - name: Download and verify pinned release archive
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECT: ${{ matrix.digest }}
+        run: |
+          $base = 'https://api.github.com/repos/tsunorisa-com/clinpix-downloads/releases'
+          $headers = @{Authorization="Bearer $env:GH_TOKEN"; Accept='application/vnd.github+json'}
+          $r = Invoke-RestMethod -Uri $base -Headers $headers | ForEach-Object { $_ } | Where-Object { $_.tag_name -eq 'clinpix-updates' -or ($_.draft -and $_.name -eq 'CLINPIX アプリ内更新') }
+          $version = "2.0.31"
+          $file = "CLINPIX-$version-$env:TARGET.zip"
+          $asset = $r.assets | Where-Object name -eq $file
+          if (!$asset.id) { throw 'Update package missing' }
+          $headers.Accept = 'application/octet-stream'
+          Invoke-WebRequest -Uri "$base/assets/$($asset.id)" -Headers $headers -OutFile release.zip
+          if ((Get-FileHash release.zip).Hash -ne $env:EXPECT) { throw 'Invalid archive hash' }
+          Write-Host "Verified $file"
+      - name: Launch and check native UI
+        shell: pwsh
+        run: |
+          $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
+          if (!$env:TARGET.EndsWith($arch)) { throw "Wrong CPU $arch" }
+          if ($IsMacOS) {
+            /usr/bin/ditto -x -k release.zip unpacked
+            $bundle = (Get-ChildItem unpacked -Filter *.app)[0].FullName
+            /usr/bin/codesign --verify --deep --strict $bundle
+            if ($LASTEXITCODE) { throw 'Signature check failed' }
+            $exe = "$bundle/Contents/MacOS/CLINPIX"
+          } else {
+            Expand-Archive -LiteralPath release.zip -DestinationPath unpacked
+            $exe=(Get-ChildItem unpacked -Filter CLINPIX.exe -Recurse | Select-Object -First 1).FullName
+            if (!$exe) {throw 'No application found'}
+            $metadata=Get-Content (Join-Path (Split-Path $exe) 'resources/clinpix-build.json') -Raw | ConvertFrom-Json
+            if ($metadata.version -ne '2.0.31' -or $metadata.platform -ne $env:TARGET) {throw 'Unexpected build'}
+          }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            Start-Sleep -Seconds 30
+            $app.Refresh()
+            if ($app.HasExited) { throw "Unexpected exit $($app.ExitCode)" }
+            if ($IsMacOS) {
+              $renderer = /bin/ps -axo ppid,command | Where-Object { $_.Trim().StartsWith("$($app.Id) ") -and $_.Contains('--type=renderer') }
+              if (!$renderer) { throw 'No live editor renderer' }
+            } else {
+              if (!$app.Responding -or !$app.MainWindowHandle) { throw 'Editor window unavailable' }
+              Write-Host $app.MainWindowTitle
+            }
+            Write-Host "PASS $env:TARGET native launch"
+          } finally { if (!$app.HasExited) { $app.Kill() } }
+  publish:
+    needs: launch
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Verify distribution and promote 2.0.31
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import fs from 'node:fs'
+          import {createHash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          import {Readable} from 'node:stream'
+          import {pipeline} from 'node:stream/promises'
+          const base='https://api.github.com/repos/tsunorisa-com/clinpix-downloads'
+          const api=async(path,method='GET',data)=>{
+           const file=typeof data==='string'
+           const response=await fetch((file?base.replace('api.github','uploads.github'):base)+path,{method,headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json',...(file?{'Content-Type':'application/octet-stream','Content-Length':String(fs.statSync(data).size)}:{'Content-Type':'application/json'})},redirect:'error',duplex:'half',body:file?fs.createReadStream(data):JSON.stringify(data)})
+           if(!response.ok)throw Error(method+' '+path+' '+response.status)
+           return response.json()
+          }
+          const {manifests}={"manifests":{"mac-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMtYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjMxIiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjMxLW1hYy1hcm02NC56aXAiLCJieXRlcyI6MzI4Njc2NjIyLCJzaGEyNTYiOiIwZjE4YWYwYmYzMDEwMjcyN2M3M2ZhNWViMGM4ZjZhN2I2Mzg2Y2Q0OTFlMjE3ZDg3ZDJmNTM2YWQ1M2VkYmNkIiwibm90ZXMiOiLjgqvjg6vjg4blhpnnnJ_jga7lkJHjgY3jgavlv5zjgZjjgabmnKzkurrmsI_lkI3jgajnlarlj7fjgpLoqq3jgb_lj5bjgorjgIHkuJbluK_kuLvjgajjga7lj5bjgorpgZXjgYjjgpLpmLLjgZDnorroqo3mrITjgpLov73liqDjgZfjgb7jgZfjgZ_jgII15p6a5rOV44Gu5q2j6Z2i5Yik5a6a44Go44Ob44O844Og44Gu5YaZ55yf5LiA6Kan44KS5pS55ZaE44GX44CB5aSn44O75Lit44O75bCP44Gu6KGo56S644Gr5a--5b-c44GX44G-44GX44Gf44CCIn0","signature":"A3cQaS-4JOhTutnigGpUSVc49CScEoSsl89qaKSPAjXXvocKIhLMLVQlvns3AF0oBnUfVkS2-_UU8AfJ8eokBA"}}}
+          const releases=await api('/releases')
+          const channel=releases.find(r=>r.tag_name==='clinpix-updates'||(r.draft&&r.name==='CLINPIX アプリ内更新'))
+          assert(channel && !channel.draft)
+          const manifestNames=Object.keys(manifests)
+          const pinned={}
+          for(const p of manifestNames){
+           const m=JSON.parse(Buffer.from(manifests[p].payload,'base64url'))
+           assert.equal(m.platform,p);pinned[m.archive]=m.sha256
+          }
+          assert.equal(Object.keys(pinned).length,1)
+          for(const [name,hash]of Object.entries(pinned))assert.equal(channel.assets.find(a=>a.name===name)?.digest,'sha256:'+hash,name)
+          const ref='/git/refs/heads/main'
+          for(const p of manifestNames){
+           const old=await api('/contents/updates/'+p+'/manifest.json?ref=main')
+           const env=JSON.parse(Buffer.from(old.content,'base64'))
+           const prior=JSON.parse(Buffer.from(env.payload,'base64url'))
+           assert.equal(prior.version,'2.0.28')
+          }
+          const head=(await api('/git/ref/heads/main')).object.sha
+          assert.equal(head,process.env.GITHUB_SHA)
+          const tree=await api('/git/trees','POST',{base_tree:(await api('/git/commits/'+head)).tree.sha,tree:manifestNames.map(p=>({path:'updates/'+p+'/manifest.json',type:'blob',mode:'100644',content:JSON.stringify(manifests[p])}))})
+          const commit=await api('/git/commits','POST',{message:'CLINPIX V2.0 signed update manifests',tree:tree.sha,parents:[head]})
+          for(const [name,hash] of Object.entries(pinned)){
+           const url='https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/'+name
+           for(let i=0;i<6;i++){
+            const r=await fetch(url)
+            if(!r.ok){if(i===5)throw Error(name+' '+r.status);await new Promise(r=>setTimeout(r,5000));continue}
+            await pipeline(Readable.fromWeb(r.body),fs.createWriteStream(name))
+            const h=createHash('sha256');for await(const chunk of fs.createReadStream(name))h.update(chunk)
+            assert.equal(h.digest('hex'),hash);break
+           }
+           console.log('Public download verified',name)
+          }
+          await api(ref,'PATCH',{sha:commit.sha,force:false})
+          console.log('CLINPIX V2.0 in-app updates delivered')
+          SCRIPT
