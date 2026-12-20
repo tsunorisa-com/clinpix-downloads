@@ -1,0 +1,305 @@
+name: CLINPIX 2.0.33 Apple Silicon update test
+on:
+  push:
+    branches: ['clinpix-arm33-test-*']
+permissions: {}
+concurrency: clinpix-2025-release
+env:
+  SIGNED: '{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMtYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjMzIiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjMzLW1hYy1hcm02NC56aXAiLCJieXRlcyI6MzI4NjgxNDMxLCJzaGEyNTYiOiI4YjU2M2NhOGVlNjc4ZDE5ZDM5Mzc2MGM4M2JlZDFmZTdjZDVmZDM2MGI5OWUyOTczZDhmOTdiYzBlOWRkNDI1Iiwibm90ZXMiOiLjgqvjg6vjg4bnlarlj7fjga7oqq3jgb_lj5bjgorjgYzkuIDoh7TjgZfjgarjgYTjgajjgY3jgavjgIHljp_mnKzjgpLopovjgarjgYzjgonlgJnoo5zjgpLnorroqo3jg7voqILmraPjgafjgY3jgb7jgZnjgILlkIzjgZjml6Xjga7lkIzkuIDmgqPogIXjga7jg5Xjgqnjg6vjg4Djgafmkq7lvbHplpPpmpTjgYznqbrjgYTjgZ_lhpnnnJ_jgavnm67ljbDjgpLku5jjgZHjgIHjgb7jgajjgoHjgabnorroqo3jgafjgY3jgb7jgZnjgIIifQ","signature":"cxtkCmMMwZvqVv_BKTIlU2KTYF4jc-VVk-xD4cVXLhHYV4c7AfvOTFeeZ1wUUEpDHUuzvFxTHuGCZRsYTVzwAA"}'
+jobs:
+  preflight:
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Apple Silicon editor update and restart before publication
+        env:
+          MODE: before
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          mkdir "app-$MODE"
+          cd "app-$MODE"
+          url="https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates"
+          curl -fLsS --retry 3 "$url/CLINPIX-2.0.32-mac-arm64.zip" -o base.zip
+          echo "e173e16777d89add4fb7bec0a75be6ee3dba2f1fe247f55318a16a25a3167378  base.zip" | shasum -a 256 -c -
+          ditto -xk base.zip .
+          a="$PWD/CLINPIX V2.0.app"
+          r="$a/Contents/Resources"
+          codesign --verify --deep --strict "$a"
+          test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.32
+          mkdir "$r/app"
+          mv "$r/app.asar" "$r/original.asar"
+          printf '%s' '{"name":"dental-photo-layout","version":"2.0.32","main":"qa.cjs"}' >"$r/app/package.json"
+          cat > "$r/app/qa.cjs" <<'JS'
+          const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+          const core=path.join(process.resourcesPath,'original.asar')
+          const empty=path.join(process.cwd(),'qa-data')
+          fs.mkdirSync(empty,{recursive:true,mode:0o700})
+          app.setPath('appData',empty);app.setPath('pictures',empty)
+          const security=require(path.join(core,'archive-security.cjs'))
+          // Hosted runner has no FileVault. Use only an empty, isolated test profile.
+          security.protectedVolume=async p=>{
+           if(!fs.realpathSync(p).startsWith(fs.realpathSync(empty)+'/')||fs.existsSync(path.join(empty,'口腔内写真 v1.9')))throw Error('unexpected profile')
+          }
+          if(process.env.MODE==='before'){
+           const updater=require(path.join(core,'clinpix-update-ipc.cjs'))
+           const original=updater.registerUpdates
+           updater.registerUpdates=opts=>original({...opts,requestUpdateFile:async options=>{
+           if(options.filename==='manifest.json'){
+           fs.writeFileSync(options.destination,process.env.SIGNED,{flag:'wx'});return true
+           }
+           return require(path.join(core,'clinpix-update-network.cjs')).download(options)
+           }})
+          }
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents
+           wc.on('did-finish-load',async()=>{
+            if(wc.getURL()!=='oral-photo://local/index.html')return
+            try{
+             const run=s=>wc.executeJavaScript(s,true)
+             await new Promise(r=>setTimeout(r,6000))
+             if(!await run("document.getElementById('currentUpdateVersion').textContent.includes('2.0.32')"))throw Error('wrong editor')
+             await run("document.getElementById('quickUpdate').click()")
+             fs.writeFileSync('clicked','2.0.32')
+             let last=''
+             setInterval(async()=>{try{
+              const msg=await run("document.getElementById('softwareUpdateStatus').textContent")
+              if(msg!==last){console.log(msg.slice(0,145));last=msg}
+             }catch{}},800)
+            }catch(e){console.error(e.message);app.exit(1)}
+           })
+          })
+          require(path.join(core,'main.cjs'))
+          JS
+          codesign --force --sign - "$a"
+          exe="$a/Contents/MacOS/CLINPIX"
+          "$exe" >ui.log 2>&1 &
+          first=$!
+          for i in {1..170};do
+           if test -f clicked && test -f "$a/Contents/Info.plist" && test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.33; then break;fi
+           if grep -qE '更新を中止|できません|ありません。|失敗しました' ui.log;then break;fi
+           sleep 2
+          done
+          tail -20 ui.log
+          test -f clicked
+          test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.33
+          codesign --verify --deep --strict "$a"
+          echo "a6b96c0424237b4bfa3168e66b08c2877ebcecd03d8c8cac8a11096eff16a598  $r/app.asar" | shasum -a 256 -c -
+          sleep 15
+          pid=$(ps -axo pid=,comm= | awk -v exe="$exe" 'index($0,exe)>0&&substr($0,length($0)-length(exe)+1)==exe{print $1;exit}')
+          test "$pid" != "$first"
+          ps -axo ppid,command | awk -v pid="$pid" '$1==pid && /--type=renderer/{ok=1} END{exit !ok}'
+          echo "PASS $MODE 2.0.32 update button -> 2.0.33 signed bundle, relaunched, renderer alive"
+          
+  publish:
+    needs: preflight
+    outputs:
+      sha: ${{ steps.update.outputs.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - name: publish Apple Silicon manifest only
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: publish
+          RELEASE_HEAD: ''
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import assert from 'node:assert/strict'
+          import crypto from 'node:crypto'
+          const base='https://api.github.com/repos/tsunorisa-com/clinpix-downloads'
+          const item='updates/mac-arm64/manifest.json',prior='a17524ead6e13e2b7765ed230d2681d7bc320967'
+          const api=async(p,method='GET',body)=>{
+           const res=await fetch(base+p,{method,headers:{authorization:'Bearer '+process.env.GH_TOKEN,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+           if(!res.ok)throw Error(p+' '+res.status)
+           return res.json()
+          }
+          const action=process.env.MODE, rollback=action==='rollback'
+          const head=async()=>(await api('/git/ref/heads/main')).object.sha
+          const expected=rollback?process.env.RELEASE_HEAD:prior
+          assert.equal(await head(),expected)
+          const old=await api('/contents/'+item+'?ref='+expected)
+          const before=await api('/contents/'+item+'?ref='+prior)
+          const extract=data=>Buffer.from(data.content,'base64').toString()
+          const signed=process.env.SIGNED
+          assert.equal(JSON.parse(Buffer.from(JSON.parse(extract(before)).payload,'base64url')).version,'2.0.32')
+          assert.equal(extract(old),rollback?signed:extract(before))
+          if(!rollback){
+           const r=await api('/releases/tags/clinpix-updates')
+           const asset=r.assets.find(a=>a.name==='CLINPIX-2.0.33-mac-arm64.zip')
+           assert.equal(asset?.digest,'sha256:8b563ca8ee678d19d393760c83bed1fe7cd5fd360b99e2973d8f97bc0e9dd425')
+           assert.equal(asset.size,328681431)
+           const reply=await fetch(asset.browser_download_url)
+           assert(reply.ok)
+           const h=crypto.createHash('sha256')
+           for await (const b of reply.body) h.update(b)
+           assert.equal('sha256:'+h.digest('hex'),asset.digest)
+          }
+          const blob=rollback?extract(before):signed
+          const msg=rollback?'Restore Apple Silicon update manifest after failed verification':'CLINPIX V2.0.33 Apple Silicon signed in-app update'
+          const parent=await api('/git/commits/'+expected)
+          const tree=await api('/git/trees','POST',{base_tree:parent.tree.sha,tree:[{path:item,mode:'100644',type:'blob',content:blob}]})
+          const commit=await api('/git/commits','POST',{message:msg,tree:tree.sha,parents:[expected]})
+          assert.equal(await head(),expected)
+          await api('/git/refs/heads/main','PATCH',{sha:commit.sha,force:false})
+          console.log(action,commit.sha)
+          const fs=await import('node:fs')
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'sha='+commit.sha+'\n')
+          
+          SCRIPT
+  smoke:
+    needs: publish
+    runs-on: macos-15
+    timeout-minutes: 10
+    permissions: {}
+    steps:
+      - name: Apple Silicon editor update and restart after publication
+        env:
+          MODE: after
+        shell: bash
+        run: |
+          for pass in {1..34}; do
+           if [[ "$(curl -fsSL https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/main/updates/mac-arm64/manifest.json)" = "$SIGNED" ]]; then break; fi
+           sleep 9
+          done
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          cd "$RUNNER_TEMP"
+          mkdir "app-$MODE"
+          cd "app-$MODE"
+          url="https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates"
+          curl -fLsS --retry 3 "$url/CLINPIX-2.0.32-mac-arm64.zip" -o base.zip
+          echo "e173e16777d89add4fb7bec0a75be6ee3dba2f1fe247f55318a16a25a3167378  base.zip" | shasum -a 256 -c -
+          ditto -xk base.zip .
+          a="$PWD/CLINPIX V2.0.app"
+          r="$a/Contents/Resources"
+          codesign --verify --deep --strict "$a"
+          test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.32
+          mkdir "$r/app"
+          mv "$r/app.asar" "$r/original.asar"
+          printf '%s' '{"name":"dental-photo-layout","version":"2.0.32","main":"qa.cjs"}' >"$r/app/package.json"
+          cat > "$r/app/qa.cjs" <<'JS'
+          const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+          const core=path.join(process.resourcesPath,'original.asar')
+          const empty=path.join(process.cwd(),'qa-data')
+          fs.mkdirSync(empty,{recursive:true,mode:0o700})
+          app.setPath('appData',empty);app.setPath('pictures',empty)
+          const security=require(path.join(core,'archive-security.cjs'))
+          // Hosted runner has no FileVault. Use only an empty, isolated test profile.
+          security.protectedVolume=async p=>{
+           if(!fs.realpathSync(p).startsWith(fs.realpathSync(empty)+'/')||fs.existsSync(path.join(empty,'口腔内写真 v1.9')))throw Error('unexpected profile')
+          }
+          if(process.env.MODE==='before'){
+           const updater=require(path.join(core,'clinpix-update-ipc.cjs'))
+           const original=updater.registerUpdates
+           updater.registerUpdates=opts=>original({...opts,requestUpdateFile:async options=>{
+           if(options.filename==='manifest.json'){
+           fs.writeFileSync(options.destination,process.env.SIGNED,{flag:'wx'});return true
+           }
+           return require(path.join(core,'clinpix-update-network.cjs')).download(options)
+           }})
+          }
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents
+           wc.on('did-finish-load',async()=>{
+            if(wc.getURL()!=='oral-photo://local/index.html')return
+            try{
+             const run=s=>wc.executeJavaScript(s,true)
+             await new Promise(r=>setTimeout(r,6000))
+             if(!await run("document.getElementById('currentUpdateVersion').textContent.includes('2.0.32')"))throw Error('wrong editor')
+             await run("document.getElementById('quickUpdate').click()")
+             fs.writeFileSync('clicked','2.0.32')
+             let last=''
+             setInterval(async()=>{try{
+              const msg=await run("document.getElementById('softwareUpdateStatus').textContent")
+              if(msg!==last){console.log(msg.slice(0,145));last=msg}
+             }catch{}},800)
+            }catch(e){console.error(e.message);app.exit(1)}
+           })
+          })
+          require(path.join(core,'main.cjs'))
+          JS
+          codesign --force --sign - "$a"
+          exe="$a/Contents/MacOS/CLINPIX"
+          "$exe" >ui.log 2>&1 &
+          first=$!
+          for i in {1..170};do
+           if test -f clicked && test -f "$a/Contents/Info.plist" && test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.33; then break;fi
+           if grep -qE '更新を中止|できません|ありません。|失敗しました' ui.log;then break;fi
+           sleep 2
+          done
+          tail -20 ui.log
+          test -f clicked
+          test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.33
+          codesign --verify --deep --strict "$a"
+          echo "a6b96c0424237b4bfa3168e66b08c2877ebcecd03d8c8cac8a11096eff16a598  $r/app.asar" | shasum -a 256 -c -
+          sleep 15
+          pid=$(ps -axo pid=,comm= | awk -v exe="$exe" 'index($0,exe)>0&&substr($0,length($0)-length(exe)+1)==exe{print $1;exit}')
+          test "$pid" != "$first"
+          ps -axo ppid,command | awk -v pid="$pid" '$1==pid && /--type=renderer/{ok=1} END{exit !ok}'
+          echo "PASS $MODE 2.0.32 update button -> 2.0.33 signed bundle, relaunched, renderer alive"
+          
+  rollback:
+    needs: [publish, smoke]
+    if: ${{ always() && needs.publish.outputs.sha != '' && needs.smoke.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - name: rollback Apple Silicon manifest only
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: rollback
+          RELEASE_HEAD: ${{ needs.publish.outputs.sha }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import assert from 'node:assert/strict'
+          import crypto from 'node:crypto'
+          const base='https://api.github.com/repos/tsunorisa-com/clinpix-downloads'
+          const item='updates/mac-arm64/manifest.json',prior='a17524ead6e13e2b7765ed230d2681d7bc320967'
+          const api=async(p,method='GET',body)=>{
+           const res=await fetch(base+p,{method,headers:{authorization:'Bearer '+process.env.GH_TOKEN,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+           if(!res.ok)throw Error(p+' '+res.status)
+           return res.json()
+          }
+          const action=process.env.MODE, rollback=action==='rollback'
+          const head=async()=>(await api('/git/ref/heads/main')).object.sha
+          const expected=rollback?process.env.RELEASE_HEAD:prior
+          assert.equal(await head(),expected)
+          const old=await api('/contents/'+item+'?ref='+expected)
+          const before=await api('/contents/'+item+'?ref='+prior)
+          const extract=data=>Buffer.from(data.content,'base64').toString()
+          const signed=process.env.SIGNED
+          assert.equal(JSON.parse(Buffer.from(JSON.parse(extract(before)).payload,'base64url')).version,'2.0.32')
+          assert.equal(extract(old),rollback?signed:extract(before))
+          if(!rollback){
+           const r=await api('/releases/tags/clinpix-updates')
+           const asset=r.assets.find(a=>a.name==='CLINPIX-2.0.33-mac-arm64.zip')
+           assert.equal(asset?.digest,'sha256:8b563ca8ee678d19d393760c83bed1fe7cd5fd360b99e2973d8f97bc0e9dd425')
+           assert.equal(asset.size,328681431)
+           const reply=await fetch(asset.browser_download_url)
+           assert(reply.ok)
+           const h=crypto.createHash('sha256')
+           for await (const b of reply.body) h.update(b)
+           assert.equal('sha256:'+h.digest('hex'),asset.digest)
+          }
+          const blob=rollback?extract(before):signed
+          const msg=rollback?'Restore Apple Silicon update manifest after failed verification':'CLINPIX V2.0.33 Apple Silicon signed in-app update'
+          const parent=await api('/git/commits/'+expected)
+          const tree=await api('/git/trees','POST',{base_tree:parent.tree.sha,tree:[{path:item,mode:'100644',type:'blob',content:blob}]})
+          const commit=await api('/git/commits','POST',{message:msg,tree:tree.sha,parents:[expected]})
+          assert.equal(await head(),expected)
+          await api('/git/refs/heads/main','PATCH',{sha:commit.sha,force:false})
+          console.log(action,commit.sha)
+          const fs=await import('node:fs')
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'sha='+commit.sha+'\n')
+          
+          SCRIPT
