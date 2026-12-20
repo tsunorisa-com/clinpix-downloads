@@ -1,0 +1,211 @@
+name: CLINPIX 2.0.33 Windows test only
+on:
+  push:
+    branches: ['clinpix-debug33-*']
+permissions: {}
+concurrency: clinpix-33-switch
+env:
+  SET: '{"mac-x64":"{\"payload\":\"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMteDY0IiwidmVyc2lvbiI6IjIuMC4zMyIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4zMy1tYWMteDY0LnppcCIsImJ5dGVzIjozMzYxMTMwNTgsInNoYTI1NiI6ImFjZWEwZDAyZDFhNGFiZjQxZDQzOTIwZjBiMWVjNjczMzU5YmY4NWVjMzViODVhNDQ4NGQ2MjBmMTRlN2IyMTAiLCJub3RlcyI6IuOCq-ODq-ODhueVquWPt-OBjOS4gOiHtOOBl-OBquOBhOWgtOWQiOOBr-WOn-acrOOBqOWAmeijnOOCkueiuuiqjeODu-ioguato-OBp-OBjeOBvuOBmeOAguWQjOS4gOaCo-iAheOBruWQjOaXpeODleOCqeODq-ODgOOBp-aSruW9semWk-malOOBjOepuuOBhOOBn-WGmeecn-OBq-ebruWNsOOCkuS7mOOBkeOBvuOBmeOAguS7iuW-jOOBruabtOaWsOOBp-OBr-S4i-abuOOBjeOBqOS_neWtmOODh-ODvOOCv-OCkuS6i-WJjeeiuuiqjeOBl-OAgeWGjeippuihjOaZguOBq-aknOiovOa4iOOBv-ODleOCoeOCpOODq-OCkuWGjeWIqeeUqOOBl-OBvuOBmeOAgiJ9\",\"signature\":\"MjWSWt76hsKB27HdUoLepfbJtSVR8E3jK3UZBpmwwHjWLN4R7E1JjsivwTbc-r5S27y6lI8Yh8RuVURjDA2zAA\"}","win-x64":"{\"payload\":\"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4zMyIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4zMy13aW4teDY0LnppcCIsImJ5dGVzIjo0MDM2NjAyNDUsInNoYTI1NiI6ImVlNGFmNDliNDE4MTg0NzJjYTk0MmM0NjIxZjJmYjQ0MTZkN2QzOWQzMDRiM2M3ZDJhMmFmOGJiMjZmMTUxZDgiLCJub3RlcyI6IuOCq-ODq-ODhueVquWPt-OBjOS4gOiHtOOBl-OBquOBhOWgtOWQiOOBr-WOn-acrOOBqOWAmeijnOOCkueiuuiqjeODu-ioguato-OBp-OBjeOBvuOBmeOAguWQjOS4gOaCo-iAheOBruWQjOaXpeODleOCqeODq-ODgOOBp-aSruW9semWk-malOOBjOepuuOBhOOBn-WGmeecn-OBq-ebruWNsOOCkuS7mOOBkeOBvuOBmeOAguS7iuW-jOOBruabtOaWsOOBp-OBr-S4i-abuOOBjeOBqOS_neWtmOODh-ODvOOCv-OCkuS6i-WJjeeiuuiqjeOBl-OAgeWGjeippuihjOaZguOBq-aknOiovOa4iOOBv-ODleOCoeOCpOODq-OCkuWGjeWIqeeUqOOBl-OBvuOBmeOAgiJ9\",\"signature\":\"FkS87u5slZFprgBnut24jkA6sqtIXByGa6i4w42oSYPd7zHiAPcw0B3a-WBHHBD5V7f_i2VyzqezJge3JiQkBA\"}","win-arm64":"{\"payload\":\"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4tYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjMzIiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjMzLXdpbi1hcm02NC56aXAiLCJieXRlcyI6NDAxMzU5MzQ3LCJzaGEyNTYiOiJlNTY4NjVmYTc1NjEzNGI1MzVlMTNiYWJhMDIyZGFhOThiY2NjMzZiMTI0ODBmNjY4ZDcxOTI2ZDQzMjliOWNiIiwibm90ZXMiOiLjgqvjg6vjg4bnlarlj7fjgYzkuIDoh7TjgZfjgarjgYTloLTlkIjjga_ljp_mnKzjgajlgJnoo5zjgpLnorroqo3jg7voqILmraPjgafjgY3jgb7jgZnjgILlkIzkuIDmgqPogIXjga7lkIzml6Xjg5Xjgqnjg6vjg4Djgafmkq7lvbHplpPpmpTjgYznqbrjgYTjgZ_lhpnnnJ_jgavnm67ljbDjgpLku5jjgZHjgb7jgZnjgILku4rlvozjga7mm7TmlrDjgafjga_kuIvmm7jjgY3jgajkv53lrZjjg4fjg7zjgr_jgpLkuovliY3norroqo3jgZfjgIHlho3oqabooYzmmYLjgavmpJzoqLzmuIjjgb_jg5XjgqHjgqTjg6vjgpLlho3liKnnlKjjgZfjgb7jgZnjgIIifQ\",\"signature\":\"a27pLIoSGTm1NnEwTw8qtOg0wWsEoML2I4gHtIsSvrG32x17uRmfujtKkxh8EP4N6jBVXcK4AIepDJnE6MAlBA\"}"}'
+jobs:
+  preflight:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            trial: fixed
+            platform: win-x64
+            old: 'da83b68f1a85f1ab21d41ec9504f8564defce83862c19f2b3b8f248f0dc3a250'
+            new: '5dafdee512fd5dd02753067755af1b9fe6ba98f3625606b1c9bbfa2770411171'
+          - runner: windows-11-arm
+            trial: fixed
+            platform: win-arm64
+            old: 'bb85b50d5d7802d5c17c63e017e737ba688507813ade9254530cbac021eb458f'
+            new: '5dafdee512fd5dd02753067755af1b9fe6ba98f3625606b1c9bbfa2770411171'
+          - runner: windows-2025
+            trial: original
+            platform: win-x64
+            old: 'da83b68f1a85f1ab21d41ec9504f8564defce83862c19f2b3b8f248f0dc3a250'
+            new: '5dafdee512fd5dd02753067755af1b9fe6ba98f3625606b1c9bbfa2770411171'
+          - runner: windows-11-arm
+            trial: original
+            platform: win-arm64
+            old: 'bb85b50d5d7802d5c17c63e017e737ba688507813ade9254530cbac021eb458f'
+            new: '5dafdee512fd5dd02753067755af1b9fe6ba98f3625606b1c9bbfa2770411171'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 19
+    permissions: {}
+    env:
+      MODE: before
+      TRIAL: ${{ matrix.trial }}
+      TARGET: ${{ matrix.platform }}
+      OLD: ${{ matrix.old }}
+      NEW: ${{ matrix.new }}
+    steps:
+      - name: Windows editor update and restart
+        if: runner.os == 'Windows'
+        env:
+          SIGNED: ${{ fromJSON(env.SET)[matrix.platform] }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $target=$env:TARGET
+          if ($env:MODE -eq 'after') {
+            for($pass=0;$pass -lt 36;$pass++){
+              $m=curl.exe -fsSL "https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/main/updates/$target/manifest.json"
+              if ($m -ceq $env:SIGNED) {break}
+              Start-Sleep 9
+            }
+            if ($m -cne $env:SIGNED) {throw 'Manifest not current'}
+          }
+          $work=Join-Path $env:RUNNER_TEMP 'test-update'
+          mkdir $work | Out-Null
+          Set-Location $work
+          curl.exe -fsSL --retry 3 "https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/CLINPIX-2.0.32-$target.zip" -o base.zip
+          if ((Get-FileHash base.zip).Hash -ne $env:OLD) {throw 'Base mismatch'}
+          Expand-Archive -LiteralPath base.zip -DestinationPath unpacked
+          $folder=Split-Path (Get-ChildItem unpacked -Filter CLINPIX.exe -Recurse | Select-Object -First 1).FullName
+          $parent=Join-Path $env:LOCALAPPDATA 'Programs/CLINPIX'
+          New-Item -ItemType Directory -Path $parent -Force | Out-Null
+          $root=Join-Path $parent ('2.0.32-'+$target.Substring(4))
+          Move-Item -LiteralPath $folder -Destination $root
+          $exe=Join-Path $root 'CLINPIX.exe'
+          $r=Join-Path $root 'resources'
+          Move-Item "$r/app.asar" "$r/original.asar"
+          mkdir "$r/app" | Out-Null
+          '{"name":"dental-photo-layout","version":"2.0.32","main":"qa.cjs"}' | Set-Content "$r/app/package.json" -Encoding utf8
+          @'
+          const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+          const report=(...parts)=>fs.appendFileSync(path.join(process.env.QA_DIR,'ui.log'),parts.join(' ')+'\n')
+          report('running',process.cwd(),app.getVersion())
+          process.on('uncaughtException',e=>{report('ERROR',e.message);app.exit(1)})
+          process.on('unhandledRejection',e=>report('rejected',e.message))
+          const core=path.join(process.resourcesPath,'original.asar')
+          process.chdir(process.env.QA_DIR)
+          const empty=path.join(process.cwd(),'qa-data')
+          fs.mkdirSync(empty,{recursive:true,mode:0o700})
+          app.setPath('appData',empty);app.setPath('pictures',empty)
+          if(process.env.TRIAL==='fixed'){
+           const file=path.join(core,'clinpix-update-ipc.cjs')
+           const old=fs.readFileSync(file,'utf8')
+           const source=old.slice(0,old.indexOf('function switchAfterQuit('))
+            .replace("await once(launcher,'spawn');launcher.unref();app.quit();return {};", "await confirmSwitcher(launcher);launcher.unref();app.quit();return {};")
+            +"async function confirmSwitcher(child){\n  const error=()=>Error('Windows\u306e\u66f4\u65b0\u51e6\u7406\u3092\u8d77\u52d5\u3067\u304d\u307e\u305b\u3093\u3067\u3057\u305f\u3002\u300c\u65b0\u7248\u3092\u8d77\u52d5\u300d\u3067\u518d\u8a66\u884c\u3067\u304d\u307e\u3059\u3002');\n  try{\n    await new Promise((resolve,reject)=>{\n      const timer=setTimeout(()=>reject(error()),20000);\n      const finish=e=>{clearTimeout(timer);if(e)reject(e);else resolve();};\n      let reply='';\n      child.on('error',()=>finish(error()));\n      child.once('exit',()=>finish(error()));\n      child.stdout.on('error',()=>finish(error()));\n      child.stdin.on('error',()=>finish(error()));\n      child.stdout.setEncoding('utf8');\n      child.stdout.on('data',text=>{\n        reply+=text;\n        if(reply.length>80)return finish(error());\n        if(reply.includes('\\n')){\n          if(reply.trim()!=='CLINPIX_READY')return finish(error());\n          child.stdin.end('SWITCH\\r\\n',finish);\n        }\n      });\n    });\n  }catch{\n    if(child.exitCode===null)child.kill();\n    throw error();\n  }\n  child.stdout.unref();\n}\n\n// Preserve Dock and Start Menu targets. Retain the old bundle for recovery.\nfunction switchAfterQuit(windows,current,next,parent,pid,failure){\n  const previous=path.join(parent,'.clinpix-previous-'+require('node:crypto').randomUUID());\n  const options={cwd:parent,detached:!windows,stdio:'ignore',windowsHide:true};\n  if(windows){\n    const script=[\n     \"$ErrorActionPreference='Stop'\",\n     '$cur=$env:CLINPIX_CURRENT; $new=$env:CLINPIX_NEXT; $old=$env:CLINPIX_OLD',\n     '[Console]::Out.WriteLine(\"CLINPIX_READY\"); [Console]::Out.Flush()',\n     'if([Console]::In.ReadLine() -ne \"SWITCH\"){exit 2}',\n     'Wait-Process -Id $env:CLINPIX_PID -Timeout 90 -ErrorAction SilentlyContinue',\n     'if(Get-Process -Id $env:CLINPIX_PID -ErrorAction SilentlyContinue){[IO.File]::WriteAllText($env:CLINPIX_FAILURE,\"locked\");exit 1}',\n     'function Launch { Start-Process -FilePath (Join-Path $cur CLINPIX.exe) -WorkingDirectory $cur }',\n     'try {',\n     \"  $u=Join-Path $cur Uninstall.exe; if(Test-Path -LiteralPath $u){ Copy-Item -LiteralPath $u -Destination $new }\",\n     '  for($i=0;$i -lt 60;$i++){try{[IO.Directory]::Move($cur,$old);break}catch{Start-Sleep -Milliseconds 500}}',\n     '  if(-not [IO.Directory]::Exists($old)){throw \"locked\"}',\n     '  [IO.Directory]::Move($new,$cur); Launch',\n     '} catch {',\n     '  if([IO.Directory]::Exists($old)){if([IO.Directory]::Exists($cur)){[IO.Directory]::Move($cur,$new)};[IO.Directory]::Move($old,$cur)}',\n     '  try { [IO.File]::WriteAllText($env:CLINPIX_FAILURE,\"locked\") } catch {}',\n     '  Launch; exit 1',\n     '}'\n    ].join('\\n');\n    return spawn(powershellExecutable(),['-NoProfile','-NonInteractive','-WindowStyle','Hidden','-Command',script],{\n      ...options,detached:true,stdio:['pipe','pipe','ignore'],\n      env:{...Object.fromEntries(Object.entries(process.env).filter(([key])=>key.toLowerCase()!=='psmodulepath')),CLINPIX_PID:String(pid),CLINPIX_FAILURE:failure,CLINPIX_CURRENT:current,CLINPIX_NEXT:next,CLINPIX_OLD:previous}});\n  }\n  return spawn('/bin/sh',['-c',[\n    'failure=\"$5\"; fail(){ printf %s locked > \"$failure\"; exit 1; }',\n    'i=0; while /bin/kill -0 \"$1\" 2>/dev/null; do i=$((i+1)); [ \"$i\" -lt 90 ] || fail; /bin/sleep 1; done',\n    '/bin/mv \"$2\" \"$4\" || { /usr/bin/open -n \"$2\"; fail; }',\n    'if /bin/mv \"$3\" \"$2\"; then /usr/bin/open -n \"$2\" && exit 0; /bin/mv \"$2\" \"$3\"; fi',\n    '/bin/mv \"$4\" \"$2\" && /usr/bin/open -n \"$2\"; fail'\n  ].join('\\n'),'clinpix',String(pid),current,next,previous,failure],options);\n}"+'\nmodule.exports={registerUpdates,switchAfterQuit}'
+           const Module=require('module')
+           const m=new Module(file,module)
+           m.filename=file
+           m.paths=module.paths
+           require.cache[require.resolve(file)]=m
+           m._compile(source,file)
+          }
+          if(process.env.MODE==='before'){
+           const updater=require(path.join(core,'clinpix-update-ipc.cjs'))
+           const original=updater.registerUpdates
+           updater.registerUpdates=opts=>original({...opts,requestUpdateFile:async options=>{
+           if(options.filename==='manifest.json'){
+           fs.writeFileSync(options.destination,process.env.SIGNED,{flag:'wx'});return true
+           }
+           return require(path.join(core,'clinpix-update-network.cjs')).download(options)
+           }})
+          }
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents
+           wc.on('did-finish-load',async()=>{
+            report('Loaded',wc.getURL().slice(0,60))
+            if(wc.getURL()!=='oral-photo://local/index.html')return
+            try{
+             const run=s=>wc.executeJavaScript(s,true)
+             await new Promise(r=>setTimeout(r,6000))
+             if(!await run("document.getElementById('currentUpdateVersion').textContent.includes('2.0.32')"))throw Error('wrong editor')
+             await run("document.getElementById('quickUpdate').click()")
+             fs.writeFileSync('clicked','2.0.32')
+             let last='',sent=false,launched=false
+             setInterval(async()=>{try{
+              const msg=await run("document.getElementById('softwareUpdateStatus').textContent")
+              if(msg!==last){fs.appendFileSync('ui.log',msg.slice(0,145)+'\n');last=msg}
+              if(!sent&&await run("!document.getElementById('installSoftwareUpdate').disabled")){
+                sent=true
+                await run("document.getElementById('installSoftwareUpdate').click()")
+              }
+              if(!launched&&await run("!document.getElementById('openUpdatedApp').hidden&&!document.getElementById('openUpdatedApp').disabled")){
+                launched=true
+                await run("document.getElementById('openUpdatedApp').click()")
+              }
+             }catch{}},800)
+            }catch(e){fs.appendFileSync('ui.log','ERROR '+e.message);app.exit(1)}
+           })
+          })
+          require(path.join(core,'main.cjs'))
+          '@ | Set-Content "$r/app/qa.cjs" -Encoding utf8
+          $env:QA_DIR=$work
+          Write-Host "Launching $exe"
+          $pathSave=$env:PSModulePath
+          Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
+          $env:QA_DIR=$work
+          $first=Start-Process -FilePath $exe -WorkingDirectory $root -PassThru
+          $env:PSModulePath=$pathSave
+          for($i=0;$i -lt 65;$i++){
+           if($i%5 -eq 0) {
+             Write-Host $i $first.HasExited (Test-Path clicked)
+             Get-ChildItem $parent -Force -Directory | Select-Object -ExpandProperty Name
+             Get-Content ui.log -Tail 4 -ErrorAction SilentlyContinue
+             Get-Process -Name CLINPIX -ErrorAction SilentlyContinue | Select-Object Id,MainWindowTitle,Responding | Out-Host
+           }
+           if((Test-Path clicked) -and (Test-Path "$r/app.asar")){break}
+           if((Test-Path ui.log) -and (Select-String -Path ui.log -Pattern '更新を中止|できません|ありません。|失敗しました|ERROR')){break}
+           if($first.HasExited -and !(Test-Path clicked)){break}
+           Start-Sleep 2
+          }
+          Get-Content ui.log,err.log -Tail 15 -ErrorAction SilentlyContinue
+          if(!(Test-Path clicked) -or !(Test-Path "$r/app.asar")){throw 'No install'}
+          $meta=Get-Content "$r/clinpix-build.json" -Raw | ConvertFrom-Json
+          if($meta.version -ne '2.0.33' -or $meta.platform -ne $target -or (Get-FileHash "$r/app.asar").Hash -ne $env:NEW){throw 'Incorrect release'}
+          Start-Sleep 20
+          $app=Get-Process -Name CLINPIX | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.Responding -and $_.Id -ne $first.Id } | Select-Object -First 1
+          if(!$app -or !$first.HasExited){throw 'No live updated editor'}
+          Write-Host "PASS $target $env:MODE 2.0.32 update button -> 2.0.33, restarted $($app.MainWindowTitle)"
+          $app.Kill()
+          $app.WaitForExit()
+          Start-Sleep 3
+          "UPDATED_EXE=$exe" >> $env:GITHUB_ENV
+      - name: Check printed chart OCR on Windows with synthetic records only
+        if: runner.os == 'Windows'
+        env:
+          SIGNED: ${{ fromJSON(env.SET)[matrix.platform] }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Invoke-WebRequest "https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/${{ github.sha }}/.github/workflows/printed-forms30.zip" -OutFile cases.zip
+          if ((Get-FileHash cases.zip -Algorithm SHA256).Hash -ne 'c7d6c930ab2f2d121fe869e90ac908035caf35d8efbab3fa52e37be7b35ced86') {throw 'Test fixture mismatch'}
+          Expand-Archive -LiteralPath cases.zip -DestinationPath records
+          $exe=$env:UPDATED_EXE
+          $resources=Join-Path (Split-Path $exe) 'resources'
+          Move-Item "$resources/app.asar" "$resources/release.asar"
+          New-Item -ItemType Directory "$resources/app" | Out-Null
+          '{"main":"main.cjs","name":"clinpix-ocr-test","version":"1.0.0"}' | Set-Content "$resources/app/package.json" -Encoding utf8
+          @'
+          const {app,nativeImage}=require('electron'),fs=require('fs'),path=require('path')
+          const root=process.resourcesPath,dir=process.env.TEST_INPUT
+          app.whenReady().then(async()=>{
+           const {recognizeWindowsCards}=require(path.join(root,'release.asar','windows-ocr.cjs'))
+           const test=JSON.parse(fs.readFileSync(path.join(dir,'cases.json'),'utf8'))
+           const rows=new Map(test.map((_,i)=>[i,{lines:[]}]))
+           const ok=await recognizeWindowsCards(path.join(root,'clinpix-windows-ocr'),test.map(t=>({file:path.join(dir,t.file)})),rows,nativeImage,()=>{},new AbortController().signal)
+           const totals={}
+           let wrong=0
+           for(const [i,t] of test.entries()){
+            const c=rows.get(i)?.chart||{}, n=(c.name||'').replace(/\s/g,'')
+            const count=totals[t.shape]??={pass:0,count:0}
+            count.count++
+            if(n===t.name&&c.number===t.num)count.pass++
+            else if(c.number!==t.num||n)wrong++
+           }
+           fs.writeFileSync(path.join(dir,'report.json'),JSON.stringify({ok,wrong,totals}))
+           app.exit(ok&&!wrong&&test.length===60&&Object.keys(totals).length===3&&Object.values(totals).every(x=>x.count===20&&x.pass>=18)?0:1)
+          }).catch(e=>{fs.writeFileSync(path.join(dir,'report.json'),JSON.stringify({error:e.message}));app.exit(1)})
+          '@ | Set-Content "$resources/app/main.cjs" -Encoding utf8
+          $env:TEST_INPUT=(Resolve-Path records).Path
+          $test=Start-Process -FilePath $exe -PassThru
+          if (!$test.WaitForExit(600000)) { $test.Kill();throw 'OCR timeout' }
+          Get-Content records/report.json
+          if ($test.ExitCode -ne 0) {throw 'Windows OCR failed'}
