@@ -1,0 +1,217 @@
+name: CLINPIX V2.0 2.0.32 patient name and chart review
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish signed V2.0 updates and replace the four website downloads
+        type: boolean
+        default: false
+concurrency: clinpix-2025-release
+permissions: {}
+jobs:
+  launch:
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15-intel
+            platform: mac-x64
+            digest: fd8fab857d011cbff584a92a2a85c722897aabab485f34d5a61fbf715a3357a8
+          - runner: macos-15
+            platform: mac-arm64
+            digest: e173e16777d89add4fb7bec0a75be6ee3dba2f1fe247f55318a16a25a3167378
+          - runner: windows-2025
+            platform: win-x64
+            digest: da83b68f1a85f1ab21d41ec9504f8564defce83862c19f2b3b8f248f0dc3a250
+          - runner: windows-11-arm
+            platform: win-arm64
+            digest: bb85b50d5d7802d5c17c63e017e737ba688507813ade9254530cbac021eb458f
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.platform }}
+    steps:
+      - name: Download and verify pinned release archive
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECT: ${{ matrix.digest }}
+        run: |
+          $base = 'https://api.github.com/repos/tsunorisa-com/clinpix-downloads/releases'
+          $headers = @{Authorization="Bearer $env:GH_TOKEN"; Accept='application/vnd.github+json'}
+          $r = Invoke-RestMethod -Uri $base -Headers $headers | ForEach-Object { $_ } | Where-Object { $_.tag_name -eq 'clinpix-updates' -or ($_.draft -and $_.name -eq 'CLINPIX アプリ内更新') }
+          $version = "2.0.32"
+          $file = "CLINPIX-$version-$env:TARGET.zip"
+          $asset = $r.assets | Where-Object name -eq $file
+          if (!$asset.id) { throw 'Update package missing' }
+          $headers.Accept = 'application/octet-stream'
+          Invoke-WebRequest -Uri "$base/assets/$($asset.id)" -Headers $headers -OutFile release.zip
+          if ((Get-FileHash release.zip).Hash -ne $env:EXPECT) { throw 'Invalid archive hash' }
+          Write-Host "Verified $file"
+      - name: Launch and check native UI
+        shell: pwsh
+        run: |
+          $arch = [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLower()
+          if (!$env:TARGET.EndsWith($arch)) { throw "Wrong CPU $arch" }
+          if ($IsMacOS) {
+            /usr/bin/ditto -x -k release.zip unpacked
+            $bundle = (Get-ChildItem unpacked -Filter *.app)[0].FullName
+            /usr/bin/codesign --verify --deep --strict $bundle
+            if ($LASTEXITCODE) { throw 'Signature check failed' }
+            $exe = "$bundle/Contents/MacOS/CLINPIX"
+          } else {
+            Expand-Archive -LiteralPath release.zip -DestinationPath unpacked
+            $exe=(Get-ChildItem unpacked -Filter CLINPIX.exe -Recurse | Select-Object -First 1).FullName
+            if (!$exe) {throw 'No application found'}
+            $metadata=Get-Content (Join-Path (Split-Path $exe) 'resources/clinpix-build.json') -Raw | ConvertFrom-Json
+            if ($metadata.version -ne '2.0.32' -or $metadata.platform -ne $env:TARGET) {throw 'Unexpected build'}
+          }
+          $app = Start-Process -FilePath $exe -PassThru
+          try {
+            Start-Sleep -Seconds 30
+            $app.Refresh()
+            if ($app.HasExited) { throw "Unexpected exit $($app.ExitCode)" }
+            if ($IsMacOS) {
+              $renderer = /bin/ps -axo ppid,command | Where-Object { $_.Trim().StartsWith("$($app.Id) ") -and $_.Contains('--type=renderer') }
+              if (!$renderer) { throw 'No live editor renderer' }
+            } else {
+              if (!$app.Responding -or !$app.MainWindowHandle) { throw 'Editor window unavailable' }
+              Write-Host $app.MainWindowTitle
+            }
+            Write-Host "PASS $env:TARGET native launch"
+          } finally { if (!$app.HasExited) { $app.Kill() } }
+      - name: Check printed chart OCR on Windows with synthetic records only
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          Invoke-WebRequest "https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/${{ github.sha }}/.github/workflows/printed-forms30.zip" -OutFile cases.zip
+          if ((Get-FileHash cases.zip -Algorithm SHA256).Hash -ne 'c7d6c930ab2f2d121fe869e90ac908035caf35d8efbab3fa52e37be7b35ced86') {throw 'Test fixture mismatch'}
+          Expand-Archive -LiteralPath cases.zip -DestinationPath records
+          $exe=(Get-ChildItem unpacked -Filter CLINPIX.exe -Recurse | Select-Object -First 1).FullName
+          $resources=Join-Path (Split-Path $exe) 'resources'
+          Move-Item "$resources/app.asar" "$resources/release.asar"
+          New-Item -ItemType Directory "$resources/app" | Out-Null
+          '{"main":"main.cjs","name":"clinpix-ocr-test","version":"1.0.0"}' | Set-Content "$resources/app/package.json" -Encoding utf8
+          @'
+          const {app,nativeImage}=require('electron'),fs=require('fs'),path=require('path')
+          const root=process.resourcesPath,dir=process.env.TEST_INPUT
+          app.whenReady().then(async()=>{
+           const {recognizeWindowsCards}=require(path.join(root,'release.asar','windows-ocr.cjs'))
+           const test=JSON.parse(fs.readFileSync(path.join(dir,'cases.json'),'utf8'))
+           const rows=new Map(test.map((_,i)=>[i,{lines:[]}]))
+           const ok=await recognizeWindowsCards(path.join(root,'clinpix-windows-ocr'),test.map(t=>({file:path.join(dir,t.file)})),rows,nativeImage,()=>{},new AbortController().signal)
+           const totals={}
+           let wrong=0
+           for(const [i,t] of test.entries()){
+            const c=rows.get(i)?.chart||{}, n=(c.name||'').replace(/\s/g,'')
+            const count=totals[t.shape]??={pass:0,count:0}
+            count.count++
+            if(n===t.name&&c.number===t.num)count.pass++
+            else if(n&&c.number)wrong++
+           }
+           fs.writeFileSync(path.join(dir,'report.json'),JSON.stringify({ok,wrong,totals}))
+           app.exit(ok&&!wrong&&test.length===60&&Object.keys(totals).length===3&&Object.values(totals).every(x=>x.count===20&&x.pass>=18)?0:1)
+          }).catch(e=>{fs.writeFileSync(path.join(dir,'report.json'),JSON.stringify({error:e.message}));app.exit(1)})
+          '@ | Set-Content "$resources/app/main.cjs" -Encoding utf8
+          $env:TEST_INPUT=(Resolve-Path records).Path
+          $test=Start-Process -FilePath $exe -PassThru
+          if (!$test.WaitForExit(600000)) { $test.Kill();throw 'OCR timeout' }
+          Get-Content records/report.json
+          if ($test.ExitCode -ne 0) {throw 'Windows OCR failed'}
+  publish:
+    needs: launch
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - name: Verify distribution and promote 2.0.32
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import fs from 'node:fs'
+          import {createHash} from 'node:crypto'
+          import assert from 'node:assert/strict'
+          import {Readable} from 'node:stream'
+          import {pipeline} from 'node:stream/promises'
+          const base='https://api.github.com/repos/tsunorisa-com/clinpix-downloads'
+          const api=async(path,method='GET',data)=>{
+           const file=typeof data==='string'
+           const response=await fetch((file?base.replace('api.github','uploads.github'):base)+path,{method,headers:{Authorization:'Bearer '+process.env.GH_TOKEN,Accept:'application/vnd.github+json',...(file?{'Content-Type':'application/octet-stream','Content-Length':String(fs.statSync(data).size)}:{'Content-Type':'application/json'})},redirect:'error',duplex:'half',body:file?fs.createReadStream(data):JSON.stringify(data)})
+           if(!response.ok)throw Error(method+' '+path+' '+response.status)
+           return response.json()
+          }
+          const {manifests}={"manifests":{"mac-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMtYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjMyIiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjMyLW1hYy1hcm02NC56aXAiLCJieXRlcyI6MzI4Njg5NDA2LCJzaGEyNTYiOiJlMTczZTE2Nzc3ZDg5YWRkNGZiN2JlYzBhNzViZTZlZTNkYmEyZjFmZTI0N2Y1NTMxOGExNmEyNWEzMTY3Mzc4Iiwibm90ZXMiOiLjgqvjg6vjg4bnlarlj7fjgajmsI_lkI3jgpLliKXjgIXjgavnorroqo3jgZfjgIHlgr7jgYTjgZ_luLPnpajjgoTlp5PjgajlkI3jgYzpm6LjgozjgZ_lhpnnnJ_jga7oqq3jgb_lj5bjgorjgpLmlLnlloTjgZfjgb7jgZfjgZ_jgILjg5Xjgqnjg6vjg4Djga7pgJTkuK3jgoTmnKvlsL7jgavjgqvjg6vjg4blhpnnnJ_jgYzjgYLjgovloLTlkIjjgoLjgIHmgqPogIXlgJnoo5zjgpLnorroqo3jgZfjgabjgYvjgonlj5bjgorovrzjgoHjgb7jgZnjgIIifQ","signature":"Ha-h0uoNI5dg9dscp-dnj9I0Ao2sRXPaa-5bENWk49omIJHPnOprTTXcbicAtoVZ0cy8GgXCbLCyRXlET6d6DA"},"mac-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMteDY0IiwidmVyc2lvbiI6IjIuMC4zMiIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4zMi1tYWMteDY0LnppcCIsImJ5dGVzIjozMzYxMTI3OTIsInNoYTI1NiI6ImZkOGZhYjg1N2QwMTFjYmZmNTg0YTkyYTJhODVjNzIyODk3YWFiYWI0ODVmMzRkNWE2MWZiZjcxNWEzMzU3YTgiLCJub3RlcyI6IuOCq-ODq-ODhueVquWPt-OBqOawj-WQjeOCkuWIpeOAheOBq-eiuuiqjeOBl-OAgeWCvuOBhOOBn-W4s-elqOOChOWnk-OBqOWQjeOBjOmbouOCjOOBn-WGmeecn-OBruiqreOBv-WPluOCiuOCkuaUueWWhOOBl-OBvuOBl-OBn-OAguODleOCqeODq-ODgOOBrumAlOS4reOChOacq-WwvuOBq-OCq-ODq-ODhuWGmeecn-OBjOOBguOCi-WgtOWQiOOCguOAgeaCo-iAheWAmeijnOOCkueiuuiqjeOBl-OBpuOBi-OCieWPluOCiui-vOOCgeOBvuOBmeOAgiJ9","signature":"uQth9E1wyQYCqm-se4JidPiWzwNaUyAnan1tGrDildpC92xo5pr71YwbX5AkEmTlRLrAUWzJck2R__uXEb3dDg"},"win-arm64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4tYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjMyIiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjMyLXdpbi1hcm02NC56aXAiLCJieXRlcyI6NDAxMzU5MjY3LCJzaGEyNTYiOiJiYjg1YjUwZDVkNzgwMmQ1YzE3YzYzZTAxN2U3MzdiYTY4ODUwNzgxM2FkZTkyNTQ1MzBjYmFjMDIxZWI0NThmIiwibm90ZXMiOiLjgqvjg6vjg4bnlarlj7fjgajmsI_lkI3jgpLliKXjgIXjgavnorroqo3jgZfjgIHlgr7jgYTjgZ_luLPnpajjgoTlp5PjgajlkI3jgYzpm6LjgozjgZ_lhpnnnJ_jga7oqq3jgb_lj5bjgorjgpLmlLnlloTjgZfjgb7jgZfjgZ_jgILjg5Xjgqnjg6vjg4Djga7pgJTkuK3jgoTmnKvlsL7jgavjgqvjg6vjg4blhpnnnJ_jgYzjgYLjgovloLTlkIjjgoLjgIHmgqPogIXlgJnoo5zjgpLnorroqo3jgZfjgabjgYvjgonlj5bjgorovrzjgoHjgb7jgZnjgIIifQ","signature":"UmQdkYtkFJIYmM8sqQi8HWyqY3gv9sNcrRAw-JvgqFj6pyMKqRFt6Eczr1hGzXFy9UteXl-paAjdn2Hyedl0CA"},"win-x64":{"payload":"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4zMiIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4zMi13aW4teDY0LnppcCIsImJ5dGVzIjo0MDM2NjAxNjUsInNoYTI1NiI6ImRhODNiNjhmMWE4NWYxYWIyMWQ0MWVjOTUwNGY4NTY0ZGVmY2U4Mzg2MmMxOWYyYjNiOGYyNDhmMGRjM2EyNTAiLCJub3RlcyI6IuOCq-ODq-ODhueVquWPt-OBqOawj-WQjeOCkuWIpeOAheOBq-eiuuiqjeOBl-OAgeWCvuOBhOOBn-W4s-elqOOChOWnk-OBqOWQjeOBjOmbouOCjOOBn-WGmeecn-OBruiqreOBv-WPluOCiuOCkuaUueWWhOOBl-OBvuOBl-OBn-OAguODleOCqeODq-ODgOOBrumAlOS4reOChOacq-WwvuOBq-OCq-ODq-ODhuWGmeecn-OBjOOBguOCi-WgtOWQiOOCguOAgeaCo-iAheWAmeijnOOCkueiuuiqjeOBl-OBpuOBi-OCieWPluOCiui-vOOCgeOBvuOBmeOAgiJ9","signature":"gYdRBlj1Z2C1JqRVqGtRfM224YX6NYou4Aa607kEvGl9KeIVi1uzuFturxxXTJg_QIVa3nGmsAQ_butq1Gx4BA"}}}
+          const releases=await api('/releases')
+          const channel=releases.find(r=>r.tag_name==='clinpix-updates'||(r.draft&&r.name==='CLINPIX アプリ内更新'))
+          assert(channel && !channel.draft)
+          const manifestNames=Object.keys(manifests)
+          const pinned={}
+          for(const p of manifestNames){
+           const m=JSON.parse(Buffer.from(manifests[p].payload,'base64url'))
+           assert.equal(m.platform,p);pinned[m.archive]=m.sha256
+          }
+          assert.equal(Object.keys(pinned).length,4)
+          for(const [name,hash]of Object.entries(pinned))assert.equal(channel.assets.find(a=>a.name===name)?.digest,'sha256:'+hash,name)
+          const ref='/git/refs/heads/main'
+          for(const p of manifestNames){
+           const old=await api('/contents/updates/'+p+'/manifest.json?ref=main')
+           const env=JSON.parse(Buffer.from(old.content,'base64'))
+           const prior=JSON.parse(Buffer.from(env.payload,'base64url'))
+           assert.equal(prior.version,p==='mac-arm64'?'2.0.31':'2.0.28')
+          }
+          const head=(await api('/git/ref/heads/main')).object.sha
+          assert.equal(head,process.env.GITHUB_SHA)
+          const tree=await api('/git/trees','POST',{base_tree:(await api('/git/commits/'+head)).tree.sha,tree:manifestNames.map(p=>({path:'updates/'+p+'/manifest.json',type:'blob',mode:'100644',content:JSON.stringify(manifests[p])}))})
+          const commit=await api('/git/commits','POST',{message:'CLINPIX V2.0 signed update manifests',tree:tree.sha,parents:[head]})
+          for(const [name,hash] of Object.entries(pinned)){
+           const url='https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/'+name
+           for(let i=0;i<6;i++){
+            const r=await fetch(url)
+            if(!r.ok){if(i===5)throw Error(name+' '+r.status);await new Promise(r=>setTimeout(r,5000));continue}
+            await pipeline(Readable.fromWeb(r.body),fs.createWriteStream(name))
+            const h=createHash('sha256');for await(const chunk of fs.createReadStream(name))h.update(chunk)
+            assert.equal(h.digest('hex'),hash);break
+           }
+           console.log('Public download verified',name)
+          }
+          const site={"CLINPIX-2.0-Free-Mac-AppleSilicon.dmg":{"id":906224010,"prior":"sha256:139f0549a01259a074e592a5886b5082a3470043a91b9a681bcbf8e9a6cbafd1","newHash":"sha256:90514199a38d2735635440214260fe4d694eef404524b70a41c0724d09416036","bytes":341814006},"CLINPIX-2.0-Free-Mac-Intel.dmg":{"id":906233780,"prior":"sha256:39660b8907b9de6eaadd42072bb9951a040665d55690b0507172cf582f48d3ad","newHash":"sha256:31c2dc7327a20e26f23cdfa01debb5568ebc29d0eda90f08e7c340e0fa21665a","bytes":350457106},"CLINPIX-2.0-Free-Windows-ARM64-Setup.exe":{"id":906254553,"prior":"sha256:faeabf64a1348b4aa28a58264169a5f80976943e736c1c9956cb7ebea117c0f9","newHash":"sha256:dde9fe98878a8cd2e4d3efe82b47c0bd004849276b112bb53b924b61cdc566b6","bytes":401129433},"CLINPIX-2.0-Free-Windows-x64-Setup.exe":{"id":906245115,"prior":"sha256:52899a38296766324b7063e826f13d8ae5d9b63c4a6be63e813f9d13b20db6b5","newHash":"sha256:5920d8a45ed4f48d463eac80ef976d7fc2c128eb402f9975026e119f1362e0e3","bytes":403227012},"SHA256SUMS.txt":{"id":906261344,"prior":"sha256:828919dde38a1b184ce0675a07cf1d88b23c3b38f38fb8c8eead998db08bcb99","newHash":"sha256:650cad806d3f400fb0d131ebcb1e1daf146093f3c9e8e613dc7e4a1a84c7b718","bytes":413}}
+          const free=await api('/releases/tags/v2.0.18')
+          assert.equal(free.id,481555931)
+          const changes=[]
+          for(const [name,item] of Object.entries(site)){
+           const prior=free.assets.find(f=>f.name===name)
+           const next=free.assets.find(f=>f.name==='stage32-'+name)
+           assert.equal(prior?.id,item.id);assert.equal(prior.digest,item.prior)
+           assert.equal(next?.digest,item.newHash);assert.equal(next.size,item.bytes)
+           assert.equal(next.state,'uploaded')
+           assert(!free.assets.some(f=>f.name==='previous-2.0.28-'+name))
+           changes.push([prior,next])
+          }
+          const rename=async(id,name)=>{const result=await api('/releases/assets/'+id,'PATCH',{name});assert.equal(result.name,name)}
+          const revert=[]
+          try{
+           for(const [prior,next] of changes){
+            await rename(prior.id,'previous-2.0.28-'+prior.name)
+            revert.unshift([prior.id,prior.name])
+            await rename(next.id,prior.name)
+            revert.unshift([next.id,next.name])
+           }
+           const updated=await api('/releases/tags/v2.0.18')
+           for(const [name,item] of Object.entries(site)){
+            assert.equal(updated.assets.find(f=>f.name===name)?.digest,item.newHash)
+           }
+           await api(ref,'PATCH',{sha:commit.sha,force:false})
+          }catch(error){
+           for(const [id,name] of revert)await rename(id,name).catch(e=>console.error('rollback',id,e.message))
+           throw error
+          }
+          console.log('Website downloads verified and promoted')
+          console.log('CLINPIX V2.0 in-app updates delivered')
+          SCRIPT
