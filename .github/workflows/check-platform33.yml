@@ -1,0 +1,150 @@
+name: CLINPIX 2.0.33 Windows test only
+on:
+  push:
+    branches: ['clinpix-debug33-*']
+permissions: {}
+concurrency: clinpix-33-next
+env:
+  SET: '{"win-x64":"{\"payload\":\"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4zMyIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4zMy13aW4teDY0LnppcCIsImJ5dGVzIjo0MDM2NjAwODAsInNoYTI1NiI6ImRlNTMxNjc4YTY0ZDEwOTE3ODQ3Zjc5NzBlNDZkOGNiNzIyZjM2Mjc5N2NmMTBlYjk1OThjNmIwZDQwNTgyOGMiLCJub3RlcyI6IumHjeimgeOAgOOAjOaWsOeJiOOCkui1t-WLleOAjeW-jOOCgumWi-OBi-OBquOBhOOBqOOBjeOBr-WGjeODgOOCpuODs-ODreODvOODieS4jeimgeOBp-OBmeOAguOCqOOCr-OCueODl-ODreODvOODqeODvOOBruOCouODieODrOOCueashOOBqyAlTE9DQUxBUFBEQVRBJVxcUHJvZ3JhbXNcXENMSU5QSVgg44KS5YWl5Yqb44GX44CB5pyA5paw44Gu44CMQ0xJTlBJWCAyLjAuMzMgd2luLeKApuOAjeWGheOBriBDTElOUElYLmV4ZSDjgpLplovjgY3jgIHjgIzmlrDniYjjgavliIfjgormm7_jgYjjgovjgI3jgpLpgbjjgpPjgafjgY_jgaDjgZXjgYTjgILjgqvjg6vjg4bnlarlj7fjga7norroqo3jg7voqILmraPjgajmkq7lvbHplpPpmpTjga7ooajnpLrjgIHmrKHlm57jga7mm7TmlrDlh6bnkIbjgpLmlLnlloTjgZfjgb7jgZfjgZ_jgIIifQ\",\"signature\":\"LaYcMY1Ay_nYWGOAP2QMILFofiu0bFsTos_Amqjz3GeZC8CCZfJaHkPDVPDws8C0WtbAM4GcIWyAAw133uoFCQ\"}","win-arm64":"{\"payload\":\"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4tYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjMzIiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjMzLXdpbi1hcm02NC56aXAiLCJieXRlcyI6NDAxMzU5MTgyLCJzaGEyNTYiOiJkMjRjNjQ3ZTZmMjYwNThjYjBkMjk1NjhkNjVjMzY1NDllMTZlN2M5NGNmNmY5ODE0M2Y5ODA3MzRmY2JiYzE2Iiwibm90ZXMiOiLph43opoHjgIDjgIzmlrDniYjjgpLotbfli5XjgI3lvozjgoLplovjgYvjgarjgYTjgajjgY3jga_lho3jg4Djgqbjg7Pjg63jg7zjg4nkuI3opoHjgafjgZnjgILjgqjjgq_jgrnjg5fjg63jg7zjg6njg7zjga7jgqLjg4njg6zjgrnmrITjgasgJUxPQ0FMQVBQREFUQSVcXFByb2dyYW1zXFxDTElOUElYIOOCkuWFpeWKm-OBl-OAgeacgOaWsOOBruOAjENMSU5QSVggMi4wLjMzIHdpbi3igKbjgI3lhoXjga4gQ0xJTlBJWC5leGUg44KS6ZaL44GN44CB44CM5paw54mI44Gr5YiH44KK5pu_44GI44KL44CN44KS6YG444KT44Gn44GP44Gg44GV44GE44CC44Kr44Or44OG55Wq5Y-344Gu56K66KqN44O76KiC5q2j44Go5pKu5b2x6ZaT6ZqU44Gu6KGo56S644CB5qyh5Zue44Gu5pu05paw5Yem55CG44KS5pS55ZaE44GX44G-44GX44Gf44CCIn0\",\"signature\":\"66jyxXEeJGlZySg2bGNlrmhyhWF8l--AThEv05Cn3Z97pU7f9Jad-HSaIOfc-hnkGMOhIGrJLZBqo374RNmVBQ\"}"}'
+jobs:
+  preflight:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            trial: next
+            platform: win-x64
+            old: 'de531678a64d10917847f7970e46d8cb722f362797cf10eb9598c6b0d405828c'
+            new: 'bd26ff13599bc29e204fbe4678d7944e878710b43e7b47cc5c0c158770f2418e'
+          - runner: windows-11-arm
+            trial: next
+            platform: win-arm64
+            old: 'd24c647e6f26058cb0d29568d65c36549e16e7c94cf6f98143f980734fcbbc16'
+            new: 'bd26ff13599bc29e204fbe4678d7944e878710b43e7b47cc5c0c158770f2418e'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 19
+    permissions: {}
+    env:
+      MODE: before
+      TRIAL: ${{ matrix.trial }}
+      TARGET: ${{ matrix.platform }}
+      OLD: ${{ matrix.old }}
+      NEW: ${{ matrix.new }}
+    steps:
+      - name: 2.0.33 updater test with simulated earlier version
+        if: runner.os == 'Windows'
+        env:
+          SIGNED: ${{ fromJSON(env.SET)[matrix.platform] }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $target=$env:TARGET
+          if ($env:MODE -eq 'after') {
+            for($pass=0;$pass -lt 36;$pass++){
+              $m=curl.exe -fsSL "https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/main/updates/$target/manifest.json"
+              if ($m -ceq $env:SIGNED) {break}
+              Start-Sleep 9
+            }
+            if ($m -cne $env:SIGNED) {throw 'Manifest not current'}
+          }
+          $work=Join-Path $env:RUNNER_TEMP 'test-update'
+          mkdir $work | Out-Null
+          Set-Location $work
+          curl.exe -fsSL --retry 3 "https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/CLINPIX-2.0.33-$target.zip" -o base.zip
+          if ((Get-FileHash base.zip).Hash -ne $env:OLD) {throw 'Base mismatch'}
+          Expand-Archive -LiteralPath base.zip -DestinationPath unpacked
+          $folder=Split-Path (Get-ChildItem unpacked -Filter CLINPIX.exe -Recurse | Select-Object -First 1).FullName
+          $parent=Join-Path $env:LOCALAPPDATA 'Programs/CLINPIX'
+          New-Item -ItemType Directory -Path $parent -Force | Out-Null
+          $root=Join-Path $parent ('2.0.32-'+$target.Substring(4))
+          Move-Item -LiteralPath $folder -Destination $root
+          $exe=Join-Path $root 'CLINPIX.exe'
+          $r=Join-Path $root 'resources'
+          $build = Get-Content "$r/clinpix-build.json" -Raw | ConvertFrom-Json
+          if ($build.version -ne '2.0.33' -or (Get-FileHash "$r/app.asar").Hash -ne $env:NEW){throw 'Wrong test app'}
+          # Simulate the old version only in the disposable source app. The signed target remains intact.
+          $build.version='2.0.32'
+          $build | ConvertTo-Json | Set-Content "$r/clinpix-build.json" -Encoding utf8
+          Move-Item "$r/app.asar" "$r/original.asar"
+          mkdir "$r/app" | Out-Null
+          '{"name":"dental-photo-layout","version":"2.0.32","main":"qa.cjs"}' | Set-Content "$r/app/package.json" -Encoding utf8
+          @'
+          const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+          const report=(...parts)=>fs.appendFileSync(path.join(process.env.QA_DIR,'ui.log'),parts.join(' ')+'\n')
+          report('running',process.cwd(),app.getVersion())
+          process.on('uncaughtException',e=>{report('ERROR',e.message);app.exit(1)})
+          process.on('unhandledRejection',e=>report('rejected',e.message))
+          const core=path.join(process.resourcesPath,'original.asar')
+          process.chdir(process.env.QA_DIR)
+          const empty=path.join(process.cwd(),'qa-data')
+          fs.mkdirSync(empty,{recursive:true,mode:0o700})
+          app.setPath('appData',empty);app.setPath('pictures',empty)
+          const cached=path.join(empty,'DentalPhotoLayout-v1.9','update-cache')
+          fs.mkdirSync(cached,{recursive:true})
+          fs.copyFileSync(path.join(process.cwd(),'base.zip'),path.join(cached,'CLINPIX-2.0.33-'+process.env.TARGET+'.zip'))
+          if(process.env.MODE==='before'){
+           const updater=require(path.join(core,'clinpix-update-ipc.cjs'))
+           const original=updater.registerUpdates
+           updater.registerUpdates=opts=>original({...opts,requestUpdateFile:async options=>{
+           if(options.filename==='manifest.json'){
+           fs.writeFileSync(options.destination,process.env.SIGNED,{flag:'wx'});return true
+           }
+           throw Error('Unexpected second download')
+           }})
+          }
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents
+           wc.on('did-finish-load',async()=>{
+            report('Loaded',wc.getURL().slice(0,60))
+            if(wc.getURL()!=='oral-photo://local/index.html')return
+            try{
+             const run=s=>wc.executeJavaScript(s,true)
+             await new Promise(r=>setTimeout(r,6000))
+             if(!await run("document.getElementById('currentUpdateVersion').textContent.includes('2.0.32')"))throw Error('wrong editor')
+             await run("document.getElementById('quickUpdate').click()")
+             fs.writeFileSync('clicked','2.0.32')
+             let last='',sent=false,launched=false
+             setInterval(async()=>{try{
+              const msg=await run("document.getElementById('softwareUpdateStatus').textContent")
+              if(msg!==last){fs.appendFileSync('ui.log',msg.slice(0,145)+'\n');last=msg}
+              if(!sent&&await run("!document.getElementById('installSoftwareUpdate').disabled")){
+                sent=true
+                await run("document.getElementById('installSoftwareUpdate').click()")
+              }
+             }catch{}},800)
+            }catch(e){fs.appendFileSync('ui.log','ERROR '+e.message);app.exit(1)}
+           })
+          })
+          require(path.join(core,'main.cjs'))
+          '@ | Set-Content "$r/app/qa.cjs" -Encoding utf8
+          $env:QA_DIR=$work
+          Write-Host "Launching $exe"
+          $pathSave=$env:PSModulePath
+          Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
+          $env:QA_DIR=$work
+          $first=Start-Process -FilePath $exe -WorkingDirectory $root -PassThru
+          $env:PSModulePath=$pathSave
+          for($i=0;$i -lt 120;$i++){
+           if($i%5 -eq 0) {
+             Write-Host $i $first.HasExited (Test-Path clicked)
+             Get-ChildItem $parent -Force -Directory | Select-Object -ExpandProperty Name
+             Get-Content ui.log -Tail 4 -ErrorAction SilentlyContinue
+             Get-Process -Name CLINPIX -ErrorAction SilentlyContinue | Select-Object Id,MainWindowTitle,Responding | Out-Host
+           }
+           if((Test-Path clicked) -and (Test-Path "$r/app.asar")){break}
+           if((Test-Path ui.log) -and (Select-String -Path ui.log -Pattern '更新を中止|できません|ありません。|失敗しました|ERROR')){break}
+           if($first.HasExited -and !(Test-Path clicked)){break}
+           Start-Sleep 2
+          }
+          Get-Content ui.log,err.log -Tail 15 -ErrorAction SilentlyContinue
+          $meta=Get-Content "$r/clinpix-build.json" -Raw | ConvertFrom-Json
+          if($meta.version -ne '2.0.33' -or $meta.platform -ne $target -or (Get-FileHash "$r/app.asar").Hash -ne $env:NEW){throw 'Incorrect release'}
+          Start-Sleep 20
+          $app=Get-Process -Name CLINPIX | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.Responding -and $_.Id -ne $first.Id } | Select-Object -First 1
+          if(!$app -or !$first.HasExited){throw 'No live updated editor'}
+          Write-Host "PASS $target $env:MODE 2.0.32 simulated old build, single click and cached ZIP -> 2.0.33, restarted $($app.MainWindowTitle)"
+          $app.Kill()
+          $app.WaitForExit()
+          Start-Sleep 3
+          "UPDATED_EXE=$exe" >> $env:GITHUB_ENV
