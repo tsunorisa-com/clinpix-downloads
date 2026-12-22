@@ -1,0 +1,731 @@
+name: CLINPIX 2.0.35
+on:
+  push:
+    branches: ['clinpix-publish35-*']
+permissions: {}
+concurrency: clinpix-2025-release
+env:
+  SET: '{"mac-arm64": "{\"payload\":\"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJtYWMtYXJtNjQiLCJ2ZXJzaW9uIjoiMi4wLjM1IiwiYXJjaGl2ZSI6IkNMSU5QSVgtMi4wLjM1LW1hYy1hcm02NC56aXAiLCJieXRlcyI6MzI4Njg2NDAxLCJzaGEyNTYiOiJiNTIzMzBlMWI4MjExYTcwOTE1ZGE2ZTJkMjk5MGZlODUwY2EwZDZjYzU0MTkyZjE0MDk2OGNjOGQyZmZmMzM5Iiwibm90ZXMiOiLlhpnnnJ_jgarjgZfjgafmgqPogIXnmbvpjLLjgYzjgafjgY3jgb7jgZnjgILlj5bjgorovrzjgb_mmYLjga7nhaflkIjjgavlpLHmlZfjgZfjgZ_loLTlkIjjga_jgIHnorroqo3jg4Hjgqfjg4Pjgq_jgpLlhaXjgoznm7TjgZnjgajlho3nhaflkIjjgZfjgb7jgZnjgILkv53lrZjlhYjjga7norroqo3jgYzlv4XopoHjgarloLTlkIjjga_nkIbnlLHjgpLooajnpLrjgZfjgb7jgZnjgIIifQ\",\"signature\":\"OCWnudF0R9WstwpmlA4U4L3tvjJoK1o4Uj1uiz8YWezF8fFYNZVXgnOY9v7iDjeIJU40b9tpV7dIRdNV_VLHAw\"}", "win-x64": "{\"payload\":\"eyJmb3JtYXQiOjEsImRhdGFGb3JtYXQiOjEsImJ1bmRsZUlkIjoibG9jYWwuZGVudGFsLXBob3RvLWxheW91dC52MTkwIiwicGxhdGZvcm0iOiJ3aW4teDY0IiwidmVyc2lvbiI6IjIuMC4zNSIsImFyY2hpdmUiOiJDTElOUElYLTIuMC4zNS13aW4teDY0LnppcCIsImJ5dGVzIjo0MjQwNDIzOTQsInNoYTI1NiI6ImUzZjNmOGFjZDc1OGNkZGI5NGYzNDYxMWQ2NzlmODc1YmM1YjY1NzBiZjcxZWNlYTM3NDRhMmY4MDI0NzJlZjMiLCJub3RlcyI6IuWGmeecn-OBquOBl-OBp-aCo-iAheeZu-mMsuOBjOOBp-OBjeOBvuOBmeOAguWPluOCiui-vOOBv-aZguOBrueFp-WQiOOBq-WkseaVl-OBl-OBn-WgtOWQiOOBr-OAgeeiuuiqjeODgeOCp-ODg-OCr-OCkuWFpeOCjOebtOOBmeOBqOWGjeeFp-WQiOOBl-OBvuOBmeOAguS_neWtmOWFiOOBrueiuuiqjeOBjOW_heimgeOBquWgtOWQiOOBr-eQhueUseOCkuihqOekuuOBl-OBvuOBmeOAgiJ9\",\"signature\":\"hcc9JiVneVuWQ3V85rQKOhj5w6C-y9LP5GkCXlqoOVFIMloD5h_1OMxOcSr2UObkt8Gby4_2ZU1rQVpQSRylAA\"}"}'
+jobs:
+  preflight:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: mac-arm64
+            old: 8b563ca8ee678d19d393760c83bed1fe7cd5fd360b99e2973d8f97bc0e9dd425
+            new: 6b0cd5a48ccac2e4f6a93cf9f744bab5ec48406cc06ba4ff094eec292a177962
+          - runner: windows-2025
+            platform: win-x64
+            old: de531678a64d10917847f7970e46d8cb722f362797cf10eb9598c6b0d405828c
+            new: a3c99cfe39c1767a642006517c2ca4aa62b24fd8a6295903ea1fce005e96c9b7
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 19
+    permissions: {}
+    env:
+      MODE: before
+      TARGET: ${{ matrix.platform }}
+      OLD: ${{ matrix.old }}
+      NEW: ${{ matrix.new }}
+    steps:
+      - name: Mac editor update and restart
+        if: runner.os == 'macOS'
+        env:
+          SIGNED: ${{ fromJSON(env.SET)[matrix.platform] }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET" == mac-arm64 ]]; then test "$(uname -m)" = arm64; else test "$(uname -m)" = x86_64; fi
+          if [[ $MODE = after ]];then for pass in {1..36}; do if [[ "$(curl -fsSL https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/main/updates/$TARGET/manifest.json)" = "$SIGNED" ]];then break; fi;sleep 9;done;fi
+          cd "$RUNNER_TEMP"
+          mkdir "app-$MODE"
+          cd "app-$MODE"
+          url="https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates"
+          curl -fLsS --retry 3 "$url/CLINPIX-2.0.33-$TARGET.zip" -o base.zip
+          echo "$OLD  base.zip" | shasum -a 256 -c -
+          ditto -xk base.zip .
+          a="$PWD/CLINPIX V2.0.app"
+          r="$a/Contents/Resources"
+          codesign --verify --deep --strict "$a"
+          test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.33
+          mkdir "$r/app"
+          mv "$r/app.asar" "$r/original.asar"
+          printf '%s' '{"name":"dental-photo-layout","version":"2.0.33","main":"qa.cjs"}' >"$r/app/package.json"
+          cat > "$r/app/qa.cjs" <<'JS'
+          const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+          const core=path.join(process.resourcesPath,'original.asar')
+          const crypto=require('node:crypto')
+          const names=['clinpix-license-config.json','clinpix-update-config.json','clinpix-license.cjs','local-state.cjs','editor-draft.cjs']
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'retention.json'),JSON.stringify(names.map(n=>[n,crypto.createHash('sha256').update(fs.readFileSync(path.join(core,n))).digest('hex')])))
+          const empty=path.join(process.cwd(),'qa-data')
+          fs.mkdirSync(empty,{recursive:true,mode:0o700})
+          app.setPath('appData',empty);app.setPath('pictures',empty)
+          const security=require(path.join(core,'archive-security.cjs'))
+          // Hosted runner has no FileVault. Use only an empty, isolated test profile.
+          security.protectedVolume=async p=>{
+           if(!fs.realpathSync(p).startsWith(fs.realpathSync(empty)+'/')||fs.existsSync(path.join(empty,'口腔内写真 v1.9')))throw Error('unexpected profile')
+          }
+          if(process.env.MODE==='before'){
+           const updater=require(path.join(core,'clinpix-update-ipc.cjs'))
+           const original=updater.registerUpdates
+           updater.registerUpdates=opts=>original({...opts,requestUpdateFile:async options=>{
+           if(options.filename==='manifest.json'){
+           fs.writeFileSync(options.destination,process.env.SIGNED,{flag:'wx'});return true
+           }
+           return require(path.join(core,'clinpix-update-network.cjs')).download(options)
+           }})
+          }
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents
+           wc.on('did-finish-load',async()=>{
+            if(wc.getURL()!=='oral-photo://local/index.html')return
+            try{
+             const run=s=>wc.executeJavaScript(s,true)
+             await new Promise(r=>setTimeout(r,6000))
+             if(!await run("document.getElementById('currentUpdateVersion').textContent.includes('2.0.33')"))throw Error('wrong editor')
+             await run("document.getElementById('quickUpdate').click()")
+             fs.writeFileSync('clicked','2.0.33')
+             let last=''
+             setInterval(async()=>{try{
+              const msg=await run("document.getElementById('softwareUpdateStatus').textContent")
+              if(msg!==last){console.log(msg.slice(0,145));last=msg}
+             }catch{}},800)
+            }catch(e){console.error(e.message);app.exit(1)}
+           })
+          })
+          require(path.join(core,'main.cjs'))
+          JS
+          codesign --force --sign - "$a"
+          exe="$a/Contents/MacOS/CLINPIX"
+          "$exe" >ui.log 2>&1 &
+          first=$!
+          for i in {1..170};do
+           if test -f clicked && test -f "$a/Contents/Info.plist" && test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.35; then break;fi
+           if grep -qE '更新を中止|できません|ありません。|失敗しました' ui.log;then break;fi
+           sleep 2
+          done
+          tail -20 ui.log
+          test -f clicked
+          test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.35
+          codesign --verify --deep --strict "$a"
+          echo "$NEW  $r/app.asar" | shasum -a 256 -c -
+          sleep 15
+          pid=$(ps -axo pid=,comm= | awk -v exe="$exe" 'index($0,exe)>0&&substr($0,length($0)-length(exe)+1)==exe{print $1;exit}')
+          test "$pid" != "$first"
+          ps -axo ppid,command | awk -v pid="$pid" '$1==pid && /--type=renderer/{ok=1} END{exit !ok}'
+          echo "PASS $MODE 2.0.33 update button -> 2.0.35 signed bundle, relaunched, renderer alive"
+
+          kill "$pid"
+          sleep 4
+          mv "$r/app.asar" "$r/original.asar"
+          mkdir "$r/app"
+          printf '%s' '{"name":"clinpix-qa35","version":"2.0.35","main":"qa.cjs"}' >"$r/app/package.json"
+          cat >"$r/app/qa.cjs" <<'QA'
+          const {app}=require('electron'),fs=require('fs'),path=require('path'),assert=require('assert/strict')
+          const core=path.join(process.resourcesPath,'original.asar')
+          for(const [file,expected] of JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP,'retention.json'))))assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(path.join(core,file))).digest('hex'),expected,file)
+          const root=path.join(process.env.RUNNER_TEMP,'qa-registration')
+          fs.mkdirSync(root,{recursive:true,mode:0o700})
+          app.setPath('appData',root);app.setPath('pictures',root)
+          const guard=require(path.join(core,'archive-security.cjs'))
+          guard.protectedVolume=async p=>{const sub=path.relative(fs.realpathSync(root),fs.realpathSync(p));if(sub.startsWith('..')||path.isAbsolute(sub))throw Error('non-test path')}
+          const log=m=>fs.appendFileSync(path.join(root,'report.txt'),m+'\n')
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents;wc.setBackgroundThrottling(false)
+           wc.on('did-finish-load',async()=>{
+           if(wc.getURL()!=='oral-photo://local/index.html')return
+           const run=s=>wc.executeJavaScript(s,true),wait=ms=>new Promise(r=>setTimeout(r,ms))
+           const until=async s=>{for(let i=0;i<700;i++){if(await run(s))return;await wait(150)}throw Error('timeout '+s)}
+           try{
+           await wait(2500)
+           await run("window.el=id=>document.getElementById(id);window.confirm=()=>false;true")
+           if(process.env.PHASE==='register'){
+           await run("el('registerWithoutPhotos').click()")
+           await until("!el('createPatientForm').hidden")
+           await run("el('newPatientName').value='試験 花子';el('newPatientNumber').value='００１２３';el('createPatientForm').requestSubmit()")
+           await until("!el('registrationNotice').hidden&&!el('addPatientPhotosForm').hidden")
+           assert.equal((await run('window.patientImport.library()')).patients[0].number,'00123')
+           assert.equal(await run("el('libraryVisit').options.length"),0)
+           await run("el('openCreatePatient').click();el('newPatientName').value='別人';el('newPatientNumber').value='00123';el('createPatientForm').requestSubmit()")
+           await until("!el('createPatientError').hidden")
+           assert.equal((await run('window.patientImport.library()')).patients.length,1)
+           log('PASS register')
+           }else{
+           await run("el('openPatientSearch').click();el('librarySearch').value='00123';el('librarySearch').dispatchEvent(new Event('input'))")
+           await until("!el('addPatientPhotosForm').hidden")
+           assert((await run("el('photoRecipient').textContent")).includes('試験 花子'))
+           await run(`el('addPatientPhotosDate').value='2026-11-07';window.doDrop=()=>{const dt=new DataTransfer();const c=document.createElement('canvas');c.width=c.height=100;dt.items.add(new File([Uint8Array.from(atob(c.toDataURL().split(',')[1]),x=>x.charCodeAt(0))],'demo.png',{type:'image/png'}));el('patientFileDrop').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}))};doDrop()`)
+           await wait(350);assert.equal(await run("el('libraryVisit').options.length"),0)
+           await run("window.confirm=()=>true;doDrop()")
+           await until("!el('registrationNotice').hidden")
+           assert.equal(await run("el('libraryVisit').value"),'2026-11-07')
+           assert.equal((await run("window.patientImport.libraryPhotos(el('libraryPatient').value,'2026-11-07')")).length,1)
+           const actual=await run("window.patientImport.lookup('00123','試験 花子')")
+           assert.equal(actual,'matched')
+           assert.equal(await run("window.patientImport.lookup('00123','異名 太郎')"),'conflict')
+           const src=fs.readFileSync(path.join(core,'index.html'),'utf8')
+           const extract=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j)}
+           const code=extract(src,'const identity=fromFolder||','for(const [key,labelText]')+extract(src,'async function lookup(){','const split=button(')
+           const scenario=new Function('assert','return (async()=>{let approved=false,lookupToken=0,cb,calls=0;const fromFolder=true,values={number:"００１２３",name:"試験 花子"},api={lookup:async n=>{assert.equal(n,"00123");if(++calls===1)throw Error("保存先が未接続");return calls===2?"matched":"conflict"}},section={},line=()=>({}),check=(s,v,fn)=>{cb=fn;return {input:{checked:false}}},count=()=>{};'+code+';await lookup();assert(!canUse()&&section.lookupIssue.includes("保存先"));identity.input.checked=true;cb();await new Promise(r=>setImmediate(r));assert(canUse()&&calls===2);await lookup();assert(!canUse()&&section.lookupIssue.includes("不一致"))})()')
+           await scenario(assert)
+           const backend=fs.readFileSync(path.join(core,'patient-import.cjs'),'utf8')
+           const resolve=new Function('archiveDirectories','patientInfo','trashedPatients','cleanName',extract(backend,'async function resolvePatients(','async function checkPatientCapacity(')+';return resolvePatients')(async()=>[{number:'00123',name:'試験 花子'}],x=>x,async()=>[],x=>x)
+           await assert.rejects(resolve('test',[{number:'00123',name:'異名 太郎'}]),/一致しません/)
+           log('PASS lookup retry and mismatch rejection')
+           log('PASS photos')
+           }
+           app.exit(0)
+           }catch(e){log(String(e)+' '+await run("['createPatientError','registrationNotice','libraryStatus'].map(id=>document.getElementById(id).textContent)"));app.exit(1)}
+           })
+          })
+          setTimeout(()=>app.exit(3),142000)
+          require(path.join(core,'main.cjs'))
+          QA
+          codesign --force --sign - "$a"
+          for phase in register photos;do
+           PHASE=$phase "$exe" || { cat "$RUNNER_TEMP/qa-registration/report.txt";exit 1; }
+           grep -F "PASS $phase" "$RUNNER_TEMP/qa-registration/report.txt"
+          done
+      - name: Windows update and restart
+        if: runner.os == 'Windows'
+        env:
+          SIGNED: ${{ fromJSON(env.SET)[matrix.platform] }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $target=$env:TARGET
+          if ($env:MODE -eq 'after') {
+            for($pass=0;$pass -lt 36;$pass++){
+              $m=curl.exe -fsSL "https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/main/updates/$target/manifest.json"
+              if ($m -ceq $env:SIGNED) {break}
+              Start-Sleep 9
+            }
+            if ($m -cne $env:SIGNED) {throw 'Manifest not current'}
+          }
+          $work=Join-Path $env:RUNNER_TEMP 'test-update'
+          mkdir $work | Out-Null
+          Set-Location $work
+          curl.exe -fsSL --retry 3 "https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/CLINPIX-2.0.33-$target.zip" -o base.zip
+          if ((Get-FileHash base.zip).Hash -ne $env:OLD) {throw 'Base mismatch'}
+          Expand-Archive -LiteralPath base.zip -DestinationPath unpacked
+          $folder=Split-Path (Get-ChildItem unpacked -Filter CLINPIX.exe -Recurse | Select-Object -First 1).FullName
+          $parent=Join-Path $env:LOCALAPPDATA 'Programs/CLINPIX'
+          New-Item -ItemType Directory -Path $parent -Force | Out-Null
+          $root=Join-Path $parent ('2.0.33-'+$target.Substring(4))
+          Move-Item -LiteralPath $folder -Destination $root
+          $exe=Join-Path $root 'CLINPIX.exe'
+          $r=Join-Path $root 'resources'
+          Move-Item "$r/app.asar" "$r/original.asar"
+          mkdir "$r/app" | Out-Null
+          '{"name":"dental-photo-layout","version":"2.0.33","main":"qa.cjs"}' | Set-Content "$r/app/package.json" -Encoding utf8
+          @'
+          const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+          const report=(...parts)=>fs.appendFileSync(path.join(process.env.QA_DIR,'ui.log'),parts.join(' ')+'\n')
+          report('running',process.cwd(),app.getVersion())
+          process.on('uncaughtException',e=>{report('ERROR',e.message);app.exit(1)})
+          process.on('unhandledRejection',e=>report('rejected',e.message))
+          const core=path.join(process.resourcesPath,'original.asar')
+          process.chdir(process.env.QA_DIR)
+          const crypto=require('node:crypto')
+          const names=['clinpix-license-config.json','clinpix-update-config.json','clinpix-license.cjs','local-state.cjs','editor-draft.cjs']
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'retention.json'),JSON.stringify(names.map(n=>[n,crypto.createHash('sha256').update(fs.readFileSync(path.join(core,n))).digest('hex')])))
+          const empty=path.join(process.cwd(),'qa-data')
+          fs.mkdirSync(empty,{recursive:true,mode:0o700})
+          app.setPath('appData',empty);app.setPath('pictures',empty)
+          if(process.env.MODE==='before'){
+           const updater=require(path.join(core,'clinpix-update-ipc.cjs'))
+           const original=updater.registerUpdates
+           updater.registerUpdates=opts=>original({...opts,requestUpdateFile:async options=>{
+           if(options.filename==='manifest.json'){
+           fs.writeFileSync(options.destination,process.env.SIGNED,{flag:'wx'});return true
+           }
+           return require(path.join(core,'clinpix-update-network.cjs')).download(options)
+           }})
+          }
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents
+           wc.on('did-finish-load',async()=>{
+            report('Loaded',wc.getURL().slice(0,60))
+            if(wc.getURL()!=='oral-photo://local/index.html')return
+            try{
+             const run=s=>wc.executeJavaScript(s,true)
+             await new Promise(r=>setTimeout(r,6000))
+             if(!await run("document.getElementById('currentUpdateVersion').textContent.includes('2.0.33')"))throw Error('wrong editor')
+             await run("document.getElementById('quickUpdate').click()")
+             fs.writeFileSync('clicked','2.0.33')
+             let last='',sent=false,launched=false
+             setInterval(async()=>{try{
+              const msg=await run("document.getElementById('softwareUpdateStatus').textContent")
+              if(msg!==last){fs.appendFileSync('ui.log',msg.slice(0,145)+'\n');last=msg}
+              if(!sent&&await run("!document.getElementById('installSoftwareUpdate').disabled")){
+                sent=true
+                await run("document.getElementById('installSoftwareUpdate').click()")
+              }
+             }catch{}},800)
+            }catch(e){fs.appendFileSync('ui.log','ERROR '+e.message);app.exit(1)}
+           })
+          })
+          require(path.join(core,'main.cjs'))
+          '@ | Set-Content "$r/app/qa.cjs" -Encoding utf8
+          $env:QA_DIR=$work
+          Write-Host "Launching $exe"
+          $pathSave=$env:PSModulePath
+          Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
+          $env:QA_DIR=$work
+          $first=Start-Process -FilePath $exe -WorkingDirectory $root -PassThru
+          $env:PSModulePath=$pathSave
+          for($i=0;$i -lt 120;$i++){
+           if($i%5 -eq 0) {
+             Write-Host $i $first.HasExited (Test-Path clicked)
+             Get-ChildItem $parent -Force -Directory | Select-Object -ExpandProperty Name
+             Get-Content ui.log -Tail 4 -ErrorAction SilentlyContinue
+             Get-Process -Name CLINPIX -ErrorAction SilentlyContinue | Select-Object Id,MainWindowTitle,Responding | Out-Host
+           }
+           if((Test-Path clicked) -and (Test-Path "$r/app.asar")){break}
+           if((Test-Path ui.log) -and (Select-String -Path ui.log -Pattern '更新を中止|できません|ありません。|失敗しました|ERROR')){break}
+           if($first.HasExited -and !(Test-Path clicked)){break}
+           Start-Sleep 2
+          }
+          Get-Content ui.log,err.log -Tail 15 -ErrorAction SilentlyContinue
+          $meta=Get-Content "$r/clinpix-build.json" -Raw | ConvertFrom-Json
+          if($meta.version -ne '2.0.35' -or $meta.platform -ne $target -or (Get-FileHash "$r/app.asar").Hash -ne $env:NEW){throw 'Incorrect release'}
+          Start-Sleep 20
+          $app=Get-Process -Name CLINPIX | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.Responding -and $_.Id -ne $first.Id } | Select-Object -First 1
+          if(!$app -or !$first.HasExited){throw 'No live updated editor'}
+          Write-Host "PASS $target $env:MODE 2.0.33 single click -> 2.0.35, restarted $($app.MainWindowTitle)"
+          $app.Kill()
+          $app.WaitForExit()
+          Start-Sleep 3
+          "UPDATED_EXE=$exe" >> $env:GITHUB_ENV
+
+          Move-Item "$r/app.asar" "$r/original.asar"
+          mkdir "$r/app" | Out-Null
+          '{"name":"clinpix-qa35","version":"2.0.35","main":"qa.cjs"}' | Set-Content "$r/app/package.json" -Encoding utf8
+          @'
+          const {app}=require('electron'),fs=require('fs'),path=require('path'),assert=require('assert/strict')
+          const core=path.join(process.resourcesPath,'original.asar')
+          for(const [file,expected] of JSON.parse(fs.readFileSync(path.join(process.env.RUNNER_TEMP,'retention.json'))))assert.equal(require('crypto').createHash('sha256').update(fs.readFileSync(path.join(core,file))).digest('hex'),expected,file)
+          const root=path.join(process.env.RUNNER_TEMP,'qa-registration')
+          fs.mkdirSync(root,{recursive:true,mode:0o700})
+          app.setPath('appData',root);app.setPath('pictures',root)
+          const guard=require(path.join(core,'archive-security.cjs'))
+          guard.protectedVolume=async p=>{const sub=path.relative(fs.realpathSync(root),fs.realpathSync(p));if(sub.startsWith('..')||path.isAbsolute(sub))throw Error('non-test path')}
+          const log=m=>fs.appendFileSync(path.join(root,'report.txt'),m+'\n')
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents;wc.setBackgroundThrottling(false)
+           wc.on('did-finish-load',async()=>{
+           if(wc.getURL()!=='oral-photo://local/index.html')return
+           const run=s=>wc.executeJavaScript(s,true),wait=ms=>new Promise(r=>setTimeout(r,ms))
+           const until=async s=>{for(let i=0;i<700;i++){if(await run(s))return;await wait(150)}throw Error('timeout '+s)}
+           try{
+           await wait(2500)
+           await run("window.el=id=>document.getElementById(id);window.confirm=()=>false;true")
+           if(process.env.PHASE==='register'){
+           await run("el('registerWithoutPhotos').click()")
+           await until("!el('createPatientForm').hidden")
+           await run("el('newPatientName').value='試験 花子';el('newPatientNumber').value='００１２３';el('createPatientForm').requestSubmit()")
+           await until("!el('registrationNotice').hidden&&!el('addPatientPhotosForm').hidden")
+           assert.equal((await run('window.patientImport.library()')).patients[0].number,'00123')
+           assert.equal(await run("el('libraryVisit').options.length"),0)
+           await run("el('openCreatePatient').click();el('newPatientName').value='別人';el('newPatientNumber').value='00123';el('createPatientForm').requestSubmit()")
+           await until("!el('createPatientError').hidden")
+           assert.equal((await run('window.patientImport.library()')).patients.length,1)
+           log('PASS register')
+           }else{
+           await run("el('openPatientSearch').click();el('librarySearch').value='00123';el('librarySearch').dispatchEvent(new Event('input'))")
+           await until("!el('addPatientPhotosForm').hidden")
+           assert((await run("el('photoRecipient').textContent")).includes('試験 花子'))
+           await run(`el('addPatientPhotosDate').value='2026-11-07';window.doDrop=()=>{const dt=new DataTransfer();const c=document.createElement('canvas');c.width=c.height=100;dt.items.add(new File([Uint8Array.from(atob(c.toDataURL().split(',')[1]),x=>x.charCodeAt(0))],'demo.png',{type:'image/png'}));el('patientFileDrop').dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt}))};doDrop()`)
+           await wait(350);assert.equal(await run("el('libraryVisit').options.length"),0)
+           await run("window.confirm=()=>true;doDrop()")
+           await until("!el('registrationNotice').hidden")
+           assert.equal(await run("el('libraryVisit').value"),'2026-11-07')
+           assert.equal((await run("window.patientImport.libraryPhotos(el('libraryPatient').value,'2026-11-07')")).length,1)
+           const actual=await run("window.patientImport.lookup('00123','試験 花子')")
+           assert.equal(actual,'matched')
+           assert.equal(await run("window.patientImport.lookup('00123','異名 太郎')"),'conflict')
+           const src=fs.readFileSync(path.join(core,'index.html'),'utf8')
+           const extract=(s,a,b)=>{const i=s.indexOf(a),j=s.indexOf(b,i);assert(i>=0&&j>i);return s.slice(i,j)}
+           const code=extract(src,'const identity=fromFolder||','for(const [key,labelText]')+extract(src,'async function lookup(){','const split=button(')
+           const scenario=new Function('assert','return (async()=>{let approved=false,lookupToken=0,cb,calls=0;const fromFolder=true,values={number:"００１２３",name:"試験 花子"},api={lookup:async n=>{assert.equal(n,"00123");if(++calls===1)throw Error("保存先が未接続");return calls===2?"matched":"conflict"}},section={},line=()=>({}),check=(s,v,fn)=>{cb=fn;return {input:{checked:false}}},count=()=>{};'+code+';await lookup();assert(!canUse()&&section.lookupIssue.includes("保存先"));identity.input.checked=true;cb();await new Promise(r=>setImmediate(r));assert(canUse()&&calls===2);await lookup();assert(!canUse()&&section.lookupIssue.includes("不一致"))})()')
+           await scenario(assert)
+           const backend=fs.readFileSync(path.join(core,'patient-import.cjs'),'utf8')
+           const resolve=new Function('archiveDirectories','patientInfo','trashedPatients','cleanName',extract(backend,'async function resolvePatients(','async function checkPatientCapacity(')+';return resolvePatients')(async()=>[{number:'00123',name:'試験 花子'}],x=>x,async()=>[],x=>x)
+           await assert.rejects(resolve('test',[{number:'00123',name:'異名 太郎'}]),/一致しません/)
+           log('PASS lookup retry and mismatch rejection')
+           log('PASS photos')
+           }
+           app.exit(0)
+           }catch(e){log(String(e)+' '+await run("['createPatientError','registrationNotice','libraryStatus'].map(id=>document.getElementById(id).textContent)"));app.exit(1)}
+           })
+          })
+          setTimeout(()=>app.exit(3),142000)
+          require(path.join(core,'main.cjs'))
+          '@ | Set-Content "$r/app/qa.cjs" -Encoding utf8
+          foreach ($phase in 'register','photos') {
+           $env:PHASE=$phase
+           $test=Start-Process -FilePath $exe -WorkingDirectory $work -PassThru
+           if(!$test.WaitForExit(165000)){throw 'Timeout'}
+           Get-Content "$env:RUNNER_TEMP/qa-registration/report.txt"
+           if($test.ExitCode -ne 0 -or !(Select-String -Path "$env:RUNNER_TEMP/qa-registration/report.txt" -SimpleMatch "PASS $phase")){throw 'Patient test failed'}
+          }
+  publish:
+    needs: preflight
+    outputs:
+      sha: ${{ steps.update.outputs.sha }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: publish Mac and Windows manifests together
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: publish
+          RELEASE_HEAD: ''
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import assert from 'node:assert/strict'
+          import crypto from 'node:crypto'
+          const base='https://api.github.com/repos/tsunorisa-com/clinpix-downloads'
+          const prior='6a0bb069444ca9fdc453797b8d68ce5b4d6247a8'
+          const api=async(p,method='GET',body)=>{
+           const res=await fetch(base+p,{method,headers:{authorization:'Bearer '+process.env.GH_TOKEN,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+           if(!res.ok)throw Error(p+' '+res.status)
+           return res.json()
+          }
+          const action=process.env.MODE, rollback=action==='rollback'
+          const head=async()=>(await api('/git/ref/heads/main')).object.sha
+          const expected=rollback?process.env.RELEASE_HEAD:prior
+          assert.equal(await head(),expected)
+          if(!rollback){
+            for(const state of ['in_progress','queued','waiting']){
+             const list=await api('/actions/runs?status='+state+'&per_page=100')
+             assert(!list.workflow_runs.some(r=>String(r.id)!==process.env.GITHUB_RUN_ID&&r.head_branch?.startsWith('clinpix-')),'Parallel operation')
+            }
+          }
+          const files=[]
+          for(const platform of ['mac-arm64', 'win-x64']){
+          const item='updates/'+platform+'/manifest.json'
+          const old=await api('/contents/'+item+'?ref='+expected)
+          const before=await api('/contents/'+item+'?ref='+prior)
+          const extract=data=>Buffer.from(data.content,'base64').toString()
+          const signed=JSON.parse(process.env.SET)[platform]
+          const info=JSON.parse(Buffer.from(JSON.parse(signed).payload,'base64url'))
+          assert.equal(info.platform,platform)
+          assert.equal(info.version,'2.0.35')
+          assert.equal(JSON.parse(Buffer.from(JSON.parse(extract(before)).payload,'base64url')).version,'2.0.33')
+          assert.equal(extract(old),rollback?signed:extract(before))
+          if(!rollback){
+           const r=await api('/releases/tags/clinpix-updates')
+           const asset=r.assets.find(a=>a.name===info.archive)
+           assert.equal(asset?.digest,'sha256:'+info.sha256)
+           assert.equal(asset.size,info.bytes)
+           const reply=await fetch(asset.browser_download_url)
+           assert(reply.ok)
+           const h=crypto.createHash('sha256')
+           for await (const b of reply.body) h.update(b)
+           assert.equal('sha256:'+h.digest('hex'),asset.digest)
+          }
+          const blob=rollback?extract(before):signed
+          files.push({path:item,mode:'100644',type:'blob',content:blob})
+          }
+          const msg=rollback?'Restore Mac and Windows update manifest after failed verification':'CLINPIX V2.0.35 Mac and Windows signed in-app update'
+          const parent=await api('/git/commits/'+expected)
+          const tree=await api('/git/trees','POST',{base_tree:parent.tree.sha,tree:files})
+          const commit=await api('/git/commits','POST',{message:msg,tree:tree.sha,parents:[expected]})
+          assert.equal(await head(),expected)
+          await api('/git/refs/heads/main','PATCH',{sha:commit.sha,force:false})
+          console.log(action,commit.sha)
+          const fs=await import('node:fs')
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'sha='+commit.sha+'\n')
+          SCRIPT
+  smoke:
+    needs: publish
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            platform: mac-arm64
+            old: 8b563ca8ee678d19d393760c83bed1fe7cd5fd360b99e2973d8f97bc0e9dd425
+            new: 6b0cd5a48ccac2e4f6a93cf9f744bab5ec48406cc06ba4ff094eec292a177962
+          - runner: windows-2025
+            platform: win-x64
+            old: de531678a64d10917847f7970e46d8cb722f362797cf10eb9598c6b0d405828c
+            new: a3c99cfe39c1767a642006517c2ca4aa62b24fd8a6295903ea1fce005e96c9b7
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 19
+    permissions: {}
+    env:
+      MODE: after
+      TARGET: ${{ matrix.platform }}
+      OLD: ${{ matrix.old }}
+      NEW: ${{ matrix.new }}
+    steps:
+      - name: Mac editor update and restart
+        if: runner.os == 'macOS'
+        env:
+          SIGNED: ${{ fromJSON(env.SET)[matrix.platform] }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET" == mac-arm64 ]]; then test "$(uname -m)" = arm64; else test "$(uname -m)" = x86_64; fi
+          if [[ $MODE = after ]];then for pass in {1..36}; do if [[ "$(curl -fsSL https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/main/updates/$TARGET/manifest.json)" = "$SIGNED" ]];then break; fi;sleep 9;done;fi
+          cd "$RUNNER_TEMP"
+          mkdir "app-$MODE"
+          cd "app-$MODE"
+          url="https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates"
+          curl -fLsS --retry 3 "$url/CLINPIX-2.0.33-$TARGET.zip" -o base.zip
+          echo "$OLD  base.zip" | shasum -a 256 -c -
+          ditto -xk base.zip .
+          a="$PWD/CLINPIX V2.0.app"
+          r="$a/Contents/Resources"
+          codesign --verify --deep --strict "$a"
+          test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.33
+          mkdir "$r/app"
+          mv "$r/app.asar" "$r/original.asar"
+          printf '%s' '{"name":"dental-photo-layout","version":"2.0.33","main":"qa.cjs"}' >"$r/app/package.json"
+          cat > "$r/app/qa.cjs" <<'JS'
+          const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+          const core=path.join(process.resourcesPath,'original.asar')
+          const crypto=require('node:crypto')
+          const names=['clinpix-license-config.json','clinpix-update-config.json','clinpix-license.cjs','local-state.cjs','editor-draft.cjs']
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'retention.json'),JSON.stringify(names.map(n=>[n,crypto.createHash('sha256').update(fs.readFileSync(path.join(core,n))).digest('hex')])))
+          const empty=path.join(process.cwd(),'qa-data')
+          fs.mkdirSync(empty,{recursive:true,mode:0o700})
+          app.setPath('appData',empty);app.setPath('pictures',empty)
+          const security=require(path.join(core,'archive-security.cjs'))
+          // Hosted runner has no FileVault. Use only an empty, isolated test profile.
+          security.protectedVolume=async p=>{
+           if(!fs.realpathSync(p).startsWith(fs.realpathSync(empty)+'/')||fs.existsSync(path.join(empty,'口腔内写真 v1.9')))throw Error('unexpected profile')
+          }
+          if(process.env.MODE==='before'){
+           const updater=require(path.join(core,'clinpix-update-ipc.cjs'))
+           const original=updater.registerUpdates
+           updater.registerUpdates=opts=>original({...opts,requestUpdateFile:async options=>{
+           if(options.filename==='manifest.json'){
+           fs.writeFileSync(options.destination,process.env.SIGNED,{flag:'wx'});return true
+           }
+           return require(path.join(core,'clinpix-update-network.cjs')).download(options)
+           }})
+          }
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents
+           wc.on('did-finish-load',async()=>{
+            if(wc.getURL()!=='oral-photo://local/index.html')return
+            try{
+             const run=s=>wc.executeJavaScript(s,true)
+             await new Promise(r=>setTimeout(r,6000))
+             if(!await run("document.getElementById('currentUpdateVersion').textContent.includes('2.0.33')"))throw Error('wrong editor')
+             await run("document.getElementById('quickUpdate').click()")
+             fs.writeFileSync('clicked','2.0.33')
+             let last=''
+             setInterval(async()=>{try{
+              const msg=await run("document.getElementById('softwareUpdateStatus').textContent")
+              if(msg!==last){console.log(msg.slice(0,145));last=msg}
+             }catch{}},800)
+            }catch(e){console.error(e.message);app.exit(1)}
+           })
+          })
+          require(path.join(core,'main.cjs'))
+          JS
+          codesign --force --sign - "$a"
+          exe="$a/Contents/MacOS/CLINPIX"
+          "$exe" >ui.log 2>&1 &
+          first=$!
+          for i in {1..170};do
+           if test -f clicked && test -f "$a/Contents/Info.plist" && test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.35; then break;fi
+           if grep -qE '更新を中止|できません|ありません。|失敗しました' ui.log;then break;fi
+           sleep 2
+          done
+          tail -20 ui.log
+          test -f clicked
+          test "$(plutil -extract CFBundleShortVersionString raw "$a/Contents/Info.plist")" = 2.0.35
+          codesign --verify --deep --strict "$a"
+          echo "$NEW  $r/app.asar" | shasum -a 256 -c -
+          sleep 15
+          pid=$(ps -axo pid=,comm= | awk -v exe="$exe" 'index($0,exe)>0&&substr($0,length($0)-length(exe)+1)==exe{print $1;exit}')
+          test "$pid" != "$first"
+          ps -axo ppid,command | awk -v pid="$pid" '$1==pid && /--type=renderer/{ok=1} END{exit !ok}'
+          echo "PASS $MODE 2.0.33 update button -> 2.0.35 signed bundle, relaunched, renderer alive"
+      - name: Windows update and restart
+        if: runner.os == 'Windows'
+        env:
+          SIGNED: ${{ fromJSON(env.SET)[matrix.platform] }}
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $target=$env:TARGET
+          if ($env:MODE -eq 'after') {
+            for($pass=0;$pass -lt 36;$pass++){
+              $m=curl.exe -fsSL "https://raw.githubusercontent.com/tsunorisa-com/clinpix-downloads/main/updates/$target/manifest.json"
+              if ($m -ceq $env:SIGNED) {break}
+              Start-Sleep 9
+            }
+            if ($m -cne $env:SIGNED) {throw 'Manifest not current'}
+          }
+          $work=Join-Path $env:RUNNER_TEMP 'test-update'
+          mkdir $work | Out-Null
+          Set-Location $work
+          curl.exe -fsSL --retry 3 "https://github.com/tsunorisa-com/clinpix-downloads/releases/download/clinpix-updates/CLINPIX-2.0.33-$target.zip" -o base.zip
+          if ((Get-FileHash base.zip).Hash -ne $env:OLD) {throw 'Base mismatch'}
+          Expand-Archive -LiteralPath base.zip -DestinationPath unpacked
+          $folder=Split-Path (Get-ChildItem unpacked -Filter CLINPIX.exe -Recurse | Select-Object -First 1).FullName
+          $parent=Join-Path $env:LOCALAPPDATA 'Programs/CLINPIX'
+          New-Item -ItemType Directory -Path $parent -Force | Out-Null
+          $root=Join-Path $parent ('2.0.33-'+$target.Substring(4))
+          Move-Item -LiteralPath $folder -Destination $root
+          $exe=Join-Path $root 'CLINPIX.exe'
+          $r=Join-Path $root 'resources'
+          Move-Item "$r/app.asar" "$r/original.asar"
+          mkdir "$r/app" | Out-Null
+          '{"name":"dental-photo-layout","version":"2.0.33","main":"qa.cjs"}' | Set-Content "$r/app/package.json" -Encoding utf8
+          @'
+          const {app}=require('electron'),fs=require('node:fs'),path=require('node:path')
+          const report=(...parts)=>fs.appendFileSync(path.join(process.env.QA_DIR,'ui.log'),parts.join(' ')+'\n')
+          report('running',process.cwd(),app.getVersion())
+          process.on('uncaughtException',e=>{report('ERROR',e.message);app.exit(1)})
+          process.on('unhandledRejection',e=>report('rejected',e.message))
+          const core=path.join(process.resourcesPath,'original.asar')
+          process.chdir(process.env.QA_DIR)
+          const crypto=require('node:crypto')
+          const names=['clinpix-license-config.json','clinpix-update-config.json','clinpix-license.cjs','local-state.cjs','editor-draft.cjs']
+          fs.writeFileSync(path.join(process.env.RUNNER_TEMP,'retention.json'),JSON.stringify(names.map(n=>[n,crypto.createHash('sha256').update(fs.readFileSync(path.join(core,n))).digest('hex')])))
+          const empty=path.join(process.cwd(),'qa-data')
+          fs.mkdirSync(empty,{recursive:true,mode:0o700})
+          app.setPath('appData',empty);app.setPath('pictures',empty)
+          if(process.env.MODE==='before'){
+           const updater=require(path.join(core,'clinpix-update-ipc.cjs'))
+           const original=updater.registerUpdates
+           updater.registerUpdates=opts=>original({...opts,requestUpdateFile:async options=>{
+           if(options.filename==='manifest.json'){
+           fs.writeFileSync(options.destination,process.env.SIGNED,{flag:'wx'});return true
+           }
+           return require(path.join(core,'clinpix-update-network.cjs')).download(options)
+           }})
+          }
+          app.on('browser-window-created',(_,w)=>{
+           const wc=w.webContents
+           wc.on('did-finish-load',async()=>{
+            report('Loaded',wc.getURL().slice(0,60))
+            if(wc.getURL()!=='oral-photo://local/index.html')return
+            try{
+             const run=s=>wc.executeJavaScript(s,true)
+             await new Promise(r=>setTimeout(r,6000))
+             if(!await run("document.getElementById('currentUpdateVersion').textContent.includes('2.0.33')"))throw Error('wrong editor')
+             await run("document.getElementById('quickUpdate').click()")
+             fs.writeFileSync('clicked','2.0.33')
+             let last='',sent=false,launched=false
+             setInterval(async()=>{try{
+              const msg=await run("document.getElementById('softwareUpdateStatus').textContent")
+              if(msg!==last){fs.appendFileSync('ui.log',msg.slice(0,145)+'\n');last=msg}
+              if(!sent&&await run("!document.getElementById('installSoftwareUpdate').disabled")){
+                sent=true
+                await run("document.getElementById('installSoftwareUpdate').click()")
+              }
+             }catch{}},800)
+            }catch(e){fs.appendFileSync('ui.log','ERROR '+e.message);app.exit(1)}
+           })
+          })
+          require(path.join(core,'main.cjs'))
+          '@ | Set-Content "$r/app/qa.cjs" -Encoding utf8
+          $env:QA_DIR=$work
+          Write-Host "Launching $exe"
+          $pathSave=$env:PSModulePath
+          Remove-Item Env:PSModulePath -ErrorAction SilentlyContinue
+          $env:QA_DIR=$work
+          $first=Start-Process -FilePath $exe -WorkingDirectory $root -PassThru
+          $env:PSModulePath=$pathSave
+          for($i=0;$i -lt 120;$i++){
+           if($i%5 -eq 0) {
+             Write-Host $i $first.HasExited (Test-Path clicked)
+             Get-ChildItem $parent -Force -Directory | Select-Object -ExpandProperty Name
+             Get-Content ui.log -Tail 4 -ErrorAction SilentlyContinue
+             Get-Process -Name CLINPIX -ErrorAction SilentlyContinue | Select-Object Id,MainWindowTitle,Responding | Out-Host
+           }
+           if((Test-Path clicked) -and (Test-Path "$r/app.asar")){break}
+           if((Test-Path ui.log) -and (Select-String -Path ui.log -Pattern '更新を中止|できません|ありません。|失敗しました|ERROR')){break}
+           if($first.HasExited -and !(Test-Path clicked)){break}
+           Start-Sleep 2
+          }
+          Get-Content ui.log,err.log -Tail 15 -ErrorAction SilentlyContinue
+          $meta=Get-Content "$r/clinpix-build.json" -Raw | ConvertFrom-Json
+          if($meta.version -ne '2.0.35' -or $meta.platform -ne $target -or (Get-FileHash "$r/app.asar").Hash -ne $env:NEW){throw 'Incorrect release'}
+          Start-Sleep 20
+          $app=Get-Process -Name CLINPIX | Where-Object { $_.Path -eq $exe -and $_.MainWindowHandle -ne 0 -and $_.Responding -and $_.Id -ne $first.Id } | Select-Object -First 1
+          if(!$app -or !$first.HasExited){throw 'No live updated editor'}
+          Write-Host "PASS $target $env:MODE 2.0.33 single click -> 2.0.35, restarted $($app.MainWindowTitle)"
+          $app.Kill()
+          $app.WaitForExit()
+          Start-Sleep 3
+          "UPDATED_EXE=$exe" >> $env:GITHUB_ENV
+
+  rollback:
+    needs: [publish, smoke]
+    if: ${{ always() && needs.publish.outputs.sha != '' && needs.smoke.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+    steps:
+      - name: rollback Mac and Windows manifests together
+        id: update
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODE: rollback
+          RELEASE_HEAD: ${{ needs.publish.outputs.sha }}
+        run: |
+          node --input-type=module <<'SCRIPT'
+          import assert from 'node:assert/strict'
+          import crypto from 'node:crypto'
+          const base='https://api.github.com/repos/tsunorisa-com/clinpix-downloads'
+          const prior='6a0bb069444ca9fdc453797b8d68ce5b4d6247a8'
+          const api=async(p,method='GET',body)=>{
+           const res=await fetch(base+p,{method,headers:{authorization:'Bearer '+process.env.GH_TOKEN,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined})
+           if(!res.ok)throw Error(p+' '+res.status)
+           return res.json()
+          }
+          const action=process.env.MODE, rollback=action==='rollback'
+          const head=async()=>(await api('/git/ref/heads/main')).object.sha
+          const expected=rollback?process.env.RELEASE_HEAD:prior
+          assert.equal(await head(),expected)
+          const files=[]
+          for(const platform of ['mac-arm64', 'win-x64']){
+          const item='updates/'+platform+'/manifest.json'
+          const old=await api('/contents/'+item+'?ref='+expected)
+          const before=await api('/contents/'+item+'?ref='+prior)
+          const extract=data=>Buffer.from(data.content,'base64').toString()
+          const signed=JSON.parse(process.env.SET)[platform]
+          const info=JSON.parse(Buffer.from(JSON.parse(signed).payload,'base64url'))
+          assert.equal(info.platform,platform)
+          assert.equal(info.version,'2.0.35')
+          assert.equal(JSON.parse(Buffer.from(JSON.parse(extract(before)).payload,'base64url')).version,'2.0.33')
+          assert.equal(extract(old),rollback?signed:extract(before))
+          if(!rollback){
+           const r=await api('/releases/tags/clinpix-updates')
+           const asset=r.assets.find(a=>a.name===info.archive)
+           assert.equal(asset?.digest,'sha256:'+info.sha256)
+           assert.equal(asset.size,info.bytes)
+           const reply=await fetch(asset.browser_download_url)
+           assert(reply.ok)
+           const h=crypto.createHash('sha256')
+           for await (const b of reply.body) h.update(b)
+           assert.equal('sha256:'+h.digest('hex'),asset.digest)
+          }
+          const blob=rollback?extract(before):signed
+          files.push({path:item,mode:'100644',type:'blob',content:blob})
+          }
+          const msg=rollback?'Restore Mac and Windows update manifest after failed verification':'CLINPIX V2.0.35 Mac and Windows signed in-app update'
+          const parent=await api('/git/commits/'+expected)
+          const tree=await api('/git/trees','POST',{base_tree:parent.tree.sha,tree:files})
+          const commit=await api('/git/commits','POST',{message:msg,tree:tree.sha,parents:[expected]})
+          assert.equal(await head(),expected)
+          await api('/git/refs/heads/main','PATCH',{sha:commit.sha,force:false})
+          console.log(action,commit.sha)
+          const fs=await import('node:fs')
+          fs.appendFileSync(process.env.GITHUB_OUTPUT,'sha='+commit.sha+'\n')
+          SCRIPT
